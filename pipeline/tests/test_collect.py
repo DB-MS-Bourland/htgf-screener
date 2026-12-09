@@ -1,0 +1,89 @@
+"""Collector helper and Startupdetector fixtures."""
+
+import json
+import logging
+from pathlib import Path
+
+import pytest
+
+from pipeline.collect import FetchError, run, slugify
+from pipeline.collect import startupdetector
+from pipeline.collect.startupdetector import parse_profile
+
+FIXTURES = Path(__file__).parent / "fixtures" / "startupdetector"
+NOW = "2026-12-09T12:00:00+00:00"
+PROFILES = {
+    "https://www.startupdetector.de/startup/mueller-gmbh/": "mueller.html",
+    "https://www.startupdetector.de/startup/mueller-tools/": "mueller-tools.html",
+    "https://www.startupdetector.de/startup/nordlicht/": "nordlicht.html",
+}
+
+
+def _text(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def _fetch():
+    def getter(url: str) -> str:
+        if url == startupdetector.LISTING_URL:
+            return _text("listing-empty.html")
+        if url == startupdetector.SITEMAP_INDEX:
+            return _text("sitemap-index.xml")
+        if url == startupdetector.STARTUP_SITEMAP:
+            return _text("startup-sitemap.xml")
+        if url.endswith("/broken/"):
+            raise FetchError(f"500 for {url}")
+        name = PROFILES.get(url)
+        if name is None:
+            raise FetchError(f"404 for {url}")
+        return _text(name)
+
+    return getter
+
+
+def test_slug_normalises_umlauts_and_gmbh_suffix():
+    assert slugify("Müller GmbH") == "mueller"
+    assert slugify("Söhne GmbH & Co. KG") == "soehne"
+    assert slugify("Größe UG (haftungsbeschränkt)") == "groesse"
+
+
+def test_sparse_row_leaves_unfilled_fields_none():
+    row = parse_profile(_text("mueller.html"), "https://www.startupdetector.de/startup/mueller-gmbh/", NOW)
+    assert row is not None
+    assert row["slug"] == "mueller"
+    assert row["name"] == "Müller GmbH"
+    assert row["domain"] == "mueller.example"
+    assert row["source_channel"] == "startupdetector"
+    assert row["description_raw"] == "Baut Werkzeuge für Werkstätten."
+    filled = {
+        "slug",
+        "name",
+        "domain",
+        "source_channel",
+        "source_url",
+        "description_raw",
+        "fetched_at",
+    }
+    for field, value in row.items():
+        if field not in filled:
+            assert value is None
+
+
+def test_fetch_error_is_logged_and_skipped(caplog: pytest.LogCaptureFixture):
+    with caplog.at_level(logging.WARNING):
+        rows = startupdetector.collect(50, fetch=_fetch(), now=NOW)
+    assert [row["slug"] for row in rows] == ["mueller", "mueller-tools", "nordlicht"]
+    assert any("broken" in message for message in caplog.messages)
+
+
+def test_duplicate_domains_collapse(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    count = run(startupdetector, 50, root=tmp_path, fetch=_fetch(), now=NOW)
+    lines = [
+        json.loads(line)
+        for line in (tmp_path / "data" / "candidates.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert count == 2
+    assert [row["slug"] for row in lines] == ["mueller", "nordlicht"]
+    assert [row["domain"] for row in lines] == ["mueller.example", "nordlicht.example"]
+    assert capsys.readouterr().out.strip() == "startupdetector 2"
