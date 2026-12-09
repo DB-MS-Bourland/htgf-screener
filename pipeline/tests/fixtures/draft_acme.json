@@ -2,57 +2,57 @@
   "team": {
     "level": "named",
     "justification": "Two founders are named on the team page.",
-    "evidence_url": "https://acme.example/team"
+    "evidence_ref": 2
   },
   "wedge": {
     "level": "named_workflow",
     "justification": "The product is a named workflow for counsel.",
-    "evidence_url": "https://acme.example"
+    "evidence_ref": 1
   },
   "timing_score": {
     "level": "loose",
     "justification": "No dated clock is stated.",
-    "evidence_url": "https://acme.example"
+    "evidence_ref": 1
   },
   "distribution": {
     "level": "path",
     "justification": "A public program is the only path named.",
-    "evidence_url": "https://acme.example"
+    "evidence_ref": 1
   },
   "defensibility_score": {
     "level": "early",
     "justification": "One early mechanism is described.",
-    "evidence_url": "https://acme.example",
+    "evidence_ref": 1,
     "wrapper": false
   },
   "fit": {
     "level": "plausible",
     "justification": "B2B software with thin evidence.",
-    "evidence_url": "https://acme.example"
+    "evidence_ref": 1
   },
   "htgf_fit": {
     "grade": "C",
     "anchor": "plausible",
     "justification": "B2B software in a financed sector.",
-    "evidence_url": "https://acme.example"
+    "evidence_ref": 1
   },
   "timing": {
     "grade": "D",
     "anchor": "undated",
     "justification": "No buyer-specific clock is cited.",
-    "evidence_url": "https://acme.example"
+    "evidence_ref": 1
   },
   "defensibility": {
     "grade": "C",
     "anchor": "early",
     "justification": "The mechanism is real and early.",
-    "evidence_url": "https://acme.example"
+    "evidence_ref": 1
   },
   "risk": {
     "grade": "C",
     "anchor": "moderate",
     "justification": "Named founders and a thin trail.",
-    "evidence_url": "https://acme.example/team"
+    "evidence_ref": 2
   },
   "pos_asset_light": 0.6,
   "pos_moat": 0.4,
