@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.collect import FetchError, run, slugify
-from pipeline.collect import sprind, startupdetector
+from pipeline.collect import sprind, startupdetector, university
 from pipeline.collect.startupdetector import parse_profile
 
 FIXTURES = Path(__file__).parent / "fixtures" / "startupdetector"
@@ -130,3 +130,38 @@ def test_sprind_extracts_name_and_domain_and_stops_on_a_repeated_page(monkeypatc
     assert rows[1]["description_raw"] == "Ein Konsortium ohne eigene Seite."
     assert {row["source_channel"] for row in rows} == {"sprind"}
     assert rows[1]["city_registered"] is None
+
+
+def test_university_extracts_domain_keeps_missing_link_and_skips_a_dead_target(
+    monkeypatch, caplog: pytest.LogCaptureFixture
+):
+    one = "https://example.test/one"
+    dead = "https://example.test/dead"
+    two = "https://example.test/two"
+    monkeypatch.setattr(
+        university,
+        "TARGETS",
+        {"one": one, "dead": dead, "two": two},
+    )
+    calls: list[str] = []
+
+    def getter(url: str) -> str:
+        calls.append(url)
+        if url == one:
+            return (FIXTURES.parent / "university" / "one.html").read_text(encoding="utf-8")
+        if url == two:
+            return (FIXTURES.parent / "university" / "two.html").read_text(encoding="utf-8")
+        raise FetchError(f"500 for {url}")
+
+    with caplog.at_level(logging.WARNING):
+        rows = university.collect(150, fetch=getter, now=NOW)
+    assert calls == [one, dead, two]
+    assert [(row["name"], row["domain"]) for row in rows] == [
+        ("Acus Laboratories GmbH", "acuslabs.com"),
+        ("NexWafe GmbH", None),
+        ("Beta Works GmbH", "beta.example"),
+    ]
+    assert rows[1]["description_raw"] == "Produktion von Siliziumwafern."
+    assert rows[1]["source_channel"] == "university"
+    assert rows[1]["city_registered"] is None
+    assert any("dead" in message for message in caplog.messages)
