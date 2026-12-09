@@ -7,6 +7,7 @@ dependencies = [
     "beautifulsoup4",
     "pyyaml",
     "openai",
+    "python-dotenv",
 ]
 
 [project.optional-dependencies]
