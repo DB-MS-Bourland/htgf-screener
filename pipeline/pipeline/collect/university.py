@@ -12,9 +12,9 @@ Fraunhofer Venture's own portfolio page does not. The investment-hub
 lookbook, linked from that page, is the listing that names the ventures.
 
 dfki.de returns 403 at the edge even with a browser user agent, so it
-is not a target. ELLIS is read from its sitemap. Paths containing
-/news/ or /press/ are skipped, and the remaining pages are parsed like
-any other listing.
+is not a target. The ELLIS sitemap is dominated by events and pages
+rather than companies, so it is not a target either. Tübingen AI Center
+is covered by its own target.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ TARGETS = {
     "max-planck-innovation": "https://max-planck-innovation.de/ausgründung/innovative-ausgründungen.html",
     "fraunhofer-venture": "https://fraunhoferinvestmenthub.de/start-ups/",
     "unternehmertum": "https://www.unternehmertum.de/angebot/startups-scaleups/",
-    "ellis": "https://ellis.eu/sitemap.xml",
     "mcml": "https://mcml.ai/transfer/entrepreneurship/",
     "tuebingen-ai": "https://transfer.tuebingen.ai/",
     "bifold": "https://www.bifold.berlin/impact-transfer",
