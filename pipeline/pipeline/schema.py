@@ -254,24 +254,22 @@ def validate_analyst(analyst: Analyst) -> None:
         isinstance(analyst.reviewed_on, str) and not analyst.reviewed_on.strip()
     ):
         raise ValueError("missing reviewed_on")
-    for component in (
-        analyst.team,
-        analyst.wedge,
-        analyst.timing_score,
-        analyst.distribution,
-        analyst.defensibility_score,
-        analyst.fit,
+    for name, component_cls, level_enum in (
+        ("team", TeamComponent, TeamLevel),
+        ("wedge", WedgeComponent, WedgeLevel),
+        ("timing_score", TimingComponent, TimingLevel),
+        ("distribution", DistributionComponent, DistributionLevel),
+        ("defensibility_score", DefensibilityComponent, DefensibilityLevel),
+        ("fit", FitComponent, FitLevel),
     ):
+        component = getattr(analyst, name)
+        if type(component) is not component_cls:
+            raise TypeError(f"{name} must be {component_cls.__name__}")
         if not isinstance(component.justification, str) or not component.justification.strip():
             raise ValueError("empty justification")
         if not _is_https(component.evidence_url):
             raise ValueError("non-https evidence_url")
-    _require_level(analyst.team.level, TeamLevel)
-    _require_level(analyst.wedge.level, WedgeLevel)
-    _require_level(analyst.timing_score.level, TimingLevel)
-    _require_level(analyst.distribution.level, DistributionLevel)
-    _require_level(analyst.defensibility_score.level, DefensibilityLevel)
-    _require_level(analyst.fit.level, FitLevel)
+        _require_level(component.level, level_enum)
     for grade in (analyst.htgf_fit, analyst.timing, analyst.defensibility, analyst.risk):
         _validate_grade(grade)
     for name in ("pos_asset_light", "pos_moat"):
