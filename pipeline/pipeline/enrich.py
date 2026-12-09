@@ -1,0 +1,759 @@
+"""Fill sparse candidate rows from each company's own site.
+
+Rows come from ``data/candidates.jsonl``. Rows with a domain are written
+to ``data/enriched.jsonl``. A row with no domain is skipped and counted.
+
+For each domain the homepage is fetched, then ``/impressum`` and ``/team``
+when those pages exist. A link on the homepage whose path contains
+``impressum`` or ``imprint`` is accepted as the Impressum. Nothing is
+invented: a value that is not on the page stays null.
+
+``city_verified`` is true only when the Impressum shows a German address.
+``one_liner_en`` is the homepage description, trimmed to 12 words.
+``announced_equity_round`` stays false unless a page says a round closed.
+Any funding mention, closed or not, is recorded as ``funding_hint_url``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import re
+import time
+from datetime import date
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
+import requests
+from bs4 import BeautifulSoup
+
+from pipeline.collect import USER_AGENT, FetchError
+from pipeline.schema import Sector
+
+logger = logging.getLogger(__name__)
+
+_PAUSE_S = 3.0
+_TIMEOUT_S = 20
+_last_fetch_at: float | None = None
+
+_LEGAL_FORMS = (
+    "GmbH & Co. KG",
+    "UG (haftungsbeschränkt)",
+    "GmbH",
+    "AG",
+    "UG",
+    "SE",
+    "KG",
+    "OHG",
+    "PartG",
+    "e.K.",
+    "Ltd",
+    "Inc",
+)
+_FOREIGN = (
+    "united kingdom",
+    "united states",
+    "u.s.a.",
+    "usa",
+    "österreich",
+    "austria",
+    "schweiz",
+    "switzerland",
+    "france",
+    "frankreich",
+    "netherlands",
+    "niederlande",
+    "belgium",
+    "belgien",
+    "sweden",
+    "schweden",
+    "denmark",
+    "dänemark",
+    "poland",
+    "polen",
+    "spain",
+    "spanien",
+    "italy",
+    "italien",
+    "canada",
+    "kanada",
+    "ireland",
+    "irland",
+    "norway",
+    "norwegen",
+    "finland",
+    "finnland",
+    "portugal",
+    "czech republic",
+    "tschechien",
+)
+_GERMAN = (
+    "deutschland",
+    "germany",
+    "bundesrepublik",
+    "handelsregister",
+    "amtsgericht",
+    "§ 5 tmg",
+    "§5 tmg",
+)
+_MONTHS = {
+    "januar": 1,
+    "january": 1,
+    "februar": 2,
+    "february": 2,
+    "märz": 3,
+    "marz": 3,
+    "maerz": 3,
+    "march": 3,
+    "april": 4,
+    "mai": 5,
+    "may": 5,
+    "juni": 6,
+    "june": 6,
+    "juli": 7,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "oktober": 10,
+    "october": 10,
+    "november": 11,
+    "dezember": 12,
+    "december": 12,
+}
+_DATE_CONTEXT = re.compile(
+    r"(gegründet|gegruendet|founded|eintragung|eingetragen|handelsregister|exist|seit\s+\d|since\s+\d)",
+    re.I,
+)
+_CITY = r"[A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]*"
+_PLZ = re.compile(
+    rf"\b(\d{{5}})[ \t]+({_CITY}"
+    rf"(?:[ \t]+(?:am|an|der|im|ob|vor|bei)[ \t]+{_CITY}"
+    rf"|[ \t]+{_CITY}){{0,2}})"
+)
+_PERSON = re.compile(r"^(?:(?:Dr|Prof)\.?\s+)?([A-ZÄÖÜ][a-zäöüß]+(?:\s+[A-ZÄÖÜ][a-zäöüß]+){1,2})$")
+_DIRECTOR = re.compile(
+    r"(?:Geschäftsführer(?:innen|in)?|Geschaeftsfuehrer(?:innen|in)?|Vertreten durch|"
+    r"Managing Directors?|Vorstand)\s*[:\-]?\s*(.+)",
+    re.I,
+)
+_CLOSED = re.compile(
+    r"(?:(?:seed|pre-seed|series\s+[a-d]|finanzierungsrunde|runde).{0,60}"
+    r"(?:abgeschlossen|closed|eingeworben|eingesammelt|aufgenommen|raised))"
+    r"|(?:(?:abgeschlossen|closed|raised|eingeworben|eingesammelt).{0,60}"
+    r"(?:seed|pre-seed|series\s+[a-d]|finanzierungsrunde|€|eur|mio))",
+    re.I,
+)
+_RAISING = re.compile(
+    r"(we are raising|raising a|finanzierung gesucht|sucht investoren|wir raisen)",
+    re.I,
+)
+_FUNDING_HINT = re.compile(
+    r"\b(seed-runde|seed round|pre-seed|series\s+[a-d]|finanzierungsrunde|venture capital|wandeldarlehen)\b",
+    re.I,
+)
+_SKIP_NAMES = {
+    "team",
+    "press",
+    "home",
+    "privacy",
+    "imprint",
+    "impressum",
+    "contact",
+    "kontakt",
+    "about",
+    "mission",
+    "vision",
+    "karriere",
+    "jobs",
+    "menu",
+    "our team",
+    "the team",
+    "unser team",
+    "über uns",
+    "ueber uns",
+}
+_NAME_STOP = {
+    "unser",
+    "unsere",
+    "our",
+    "the",
+    "team",
+    "annual",
+    "report",
+    "gründerteam",
+    "gruenderteam",
+    "gründer",
+    "gruender",
+    "founder",
+    "founders",
+    "about",
+    "über",
+    "ueber",
+    "home",
+    "press",
+    "vision",
+    "mission",
+    "values",
+    "karriere",
+    "jobs",
+    "impressum",
+    "imprint",
+    "contact",
+    "kontakt",
+    "privacy",
+    "scroll",
+    "down",
+    "open",
+    "new",
+    "tab",
+    "click",
+    "here",
+    "lehrbezogene",
+    "projekte",
+    "projekt",
+    "technischer",
+    "technische",
+    "allrounder",
+    "management",
+    "board",
+    "advisory",
+    "read",
+    "more",
+    "learn",
+    "weitere",
+    "angebote",
+    "zum",
+    "zur",
+    "inhaltsbereich",
+    "hauptnavigation",
+    "navigation",
+    "modularer",
+    "ansatz",
+    "anwendungen",
+    "übersicht",
+    "uebersicht",
+    "einsatzmodule",
+    "chief",
+    "technology",
+    "officer",
+    "product",
+    "operations",
+    "executive",
+    "director",
+    "manager",
+    "engineer",
+    "engineering",
+    "head",
+    "amtliche",
+    "bekanntmachungen",
+    "laufende",
+    "dissertationsprojekte",
+    "philosophische",
+    "fakultät",
+    "fakultaet",
+    "cookies",
+    "cookie",
+    "policy",
+    "quality",
+    "das",
+    "sekretariat",
+    "germanistische",
+    "bibliothek",
+}
+_SECTORS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (Sector.APPLIED_LLM.value, (r"\blarge language model\b", r"\bllm\b", r"\bsprachmodell\b", r"\bgenerative ai\b")),
+    (Sector.INFRASTRUCTURE_ML.value, (r"\bmlops\b", r"\bml infrastructure\b", r"\bmodel inference\b")),
+    (Sector.COMPUTER_VISION.value, (r"\bcomputer vision\b", r"\bbilderkennung\b", r"\bmachine vision\b", r"\bbildverarbeitung\b")),
+    (Sector.SPEECH.value, (r"\bspeech recognition\b", r"\bspracherkennung\b", r"\btext-to-speech\b", r"\bvoice ai\b")),
+    (Sector.ROBOTICS_SOFTWARE.value, (r"\brobotics software\b", r"\brobotiksoftware\b", r"\brobot software\b")),
+    (Sector.DEVELOPER_TOOLS.value, (r"\bdeveloper tools?\b", r"\bfor developers\b", r"\bfür entwickler\b")),
+    (Sector.SECURITY.value, (r"\bcybersecurity\b", r"\bcybersicherheit\b", r"\bit-sicherheit\b")),
+    (Sector.INDUSTRIAL_AI.value, (r"\bindustrial ai\b", r"\bindustrielle ki\b", r"\bindustrie 4\.0\b")),
+    (Sector.CLIMATE_SOFTWARE.value, (r"\bclimate software\b", r"\bcarbon accounting\b", r"\bco2-software\b")),
+    (Sector.FINTECH_AI.value, (r"\bfintech\b", r"\bfinancial ai\b", r"\bfinanz-ki\b")),
+    (Sector.LEGAL_AI.value, (r"\blegal tech\b", r"\blegal ai\b", r"\blegaltech\b", r"\bvertragsprüfung\b")),
+    (Sector.HEALTH_SOFTWARE.value, (r"\bdigital health\b", r"\bhealth software\b", r"\bgesundheitssoftware\b")),
+    (Sector.VERTICAL_SOFTWARE.value, (r"\bvertical software\b", r"\bbranchensoftware\b")),
+)
+
+
+def default_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def enrich(root: Path, *, limit: int, fetch=None, today: str | None = None) -> tuple[int, int]:
+    """Enrich up to ``limit`` rows that have a domain. Returns written and skipped counts."""
+    getter = fetch or _fetch
+    stamp = today or date.today().isoformat()
+    rows = _load_jsonl(root / "data" / "candidates.jsonl")
+    written: list[dict] = []
+    skipped = 0
+    stop = limit if limit > 0 else 0
+    for row in rows:
+        if len(written) >= stop:
+            break
+        domain = row.get("domain")
+        if not isinstance(domain, str) or not domain.strip():
+            skipped += 1
+            continue
+        try:
+            written.append(_enrich_row(row, getter, stamp))
+        except Exception as exc:  # a broken page must not stop the run
+            logger.warning("skip %s: %s", domain, exc)
+            written.append(_blank(row))
+    path = root / "data" / "enriched.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in written), encoding="utf-8")
+    print(f"enriched {len(written)}")
+    print(f"skipped {skipped}")
+    return len(written), skipped
+
+
+def parse_impressum(html: str) -> dict:
+    """Legal form, seat, and managing directors from an Impressum page."""
+    text, lines = _lines(html)
+    folded = text.casefold()
+    start = 0
+    for index, line in enumerate(lines):
+        low = line.casefold()
+        if "angaben gemäß" in low or "angaben gemaess" in low or low.startswith("sitz"):
+            start = index
+            break
+    window = "\n".join(lines[start:])
+    city = None
+    match = _PLZ.search(window) or _PLZ.search(text)
+    if match:
+        city = " ".join(match.group(2).split())
+    foreign = any(re.search(rf"\b{re.escape(country)}\b", folded) for country in _FOREIGN)
+    german_marker = any(marker in folded for marker in _GERMAN) or match is not None and not foreign
+    if foreign and match is None:
+        city = _foreign_city(lines)
+        german = False
+    elif foreign and not any(marker in folded for marker in ("deutschland", "germany", "bundesrepublik", "handelsregister", "amtsgericht")):
+        german = False
+        if city is None:
+            city = _foreign_city(lines)
+    elif match is not None and (german_marker or not foreign):
+        german = True
+    else:
+        german = None
+    return {
+        "legal_form": _legal_form(text),
+        "city": city,
+        "german": german if city else None,
+        "directors": _directors(lines),
+        "address_quote": _address_quote(lines, city),
+        "founded": _dated_hint(text),
+    }
+
+
+def parse_homepage(html: str) -> dict:
+    description = _description(html)
+    text, _lines_ignored = _lines(html)
+    return {
+        "description": description,
+        "founded": _dated_hint(text),
+        "funding": _funding(text),
+    }
+
+
+def parse_team(html: str) -> dict:
+    soup = BeautifulSoup(html, "html.parser")
+    names: list[str] = []
+    seen: set[str] = set()
+    for heading in soup.find_all(["h1", "h2", "h3", "h4"]):
+        _add_person(heading.get_text(" ", strip=True), names, seen)
+    _text, lines = _lines(html)
+    for line in lines:
+        _add_person(line, names, seen)
+    quote = names[0] if names else None
+    return {"names": names, "headcount": len(names) or None, "quote": quote}
+
+
+def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit", type=int, default=25)
+    parser.add_argument("--root", type=Path, default=None)
+    args = parser.parse_args(argv)
+    enrich(args.root or default_root(), limit=args.limit)
+
+
+def _enrich_row(row: dict, getter, stamp: str) -> dict:
+    origin = _origin(str(row.get("domain")))
+    homepage_url = origin + "/"
+    homepage = _get(getter, homepage_url)
+    impressum_url, impressum = _first_page(
+        getter,
+        [urljoin(origin, "/impressum"), urljoin(origin, "/impressum/")],
+        homepage,
+        homepage_url,
+        ("impressum", "imprint"),
+    )
+    team_url, team = _first_page(
+        getter,
+        [urljoin(origin, "/team"), urljoin(origin, "/team/")],
+        homepage,
+        homepage_url,
+        ("/team",),
+    )
+    home = parse_homepage(homepage) if homepage else {}
+    legal = parse_impressum(impressum) if impressum else {}
+    people = parse_team(team) if team else {}
+    pages = [(homepage_url, homepage), (impressum_url, impressum), (team_url, team)]
+    combined = "\n".join(html for _url, html in pages if html)
+    founded = None
+    founded_url = None
+    for url, parsed in ((impressum_url, legal), (homepage_url, home)):
+        if parsed.get("founded"):
+            founded = parsed["founded"]
+            founded_url = url
+            break
+    funding_url = None
+    closed = False
+    raising = None
+    for url, html in pages:
+        if not html:
+            continue
+        found = _funding(_lines(html)[0])
+        if found["hint"] and funding_url is None:
+            funding_url = url
+        if found["closed"]:
+            closed = True
+            funding_url = url
+        if found["raising"]:
+            raising = True
+    city = legal.get("city")
+    verified = legal.get("german")
+    evidence = _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people)
+    enriched = dict(row)
+    enriched.update(
+        {
+            "city_registered": city,
+            "city_verified": verified if city else None,
+            "city_source": impressum_url if city else None,
+            "hq_country": "DE" if verified is True else None,
+            "legal_form": legal.get("legal_form"),
+            "legal_status": "registered" if impressum and re.search(r"\bHR[AB]\b", _lines(impressum)[0]) else None,
+            "managing_directors": legal.get("directors") or None,
+            "founded_on": founded["date"] if founded else None,
+            "founded_on_basis": founded["basis"] if founded else None,
+            "founded_source": founded_url if founded else None,
+            "headcount": people.get("headcount"),
+            "headcount_evidence_url": team_url if people.get("headcount") else None,
+            "one_liner_en": _twelve(home.get("description") or ""),
+            "sectors": _sectors(combined),
+            "announced_equity_round": closed,
+            "raising": raising,
+            "funding_hint_url": funding_url,
+            "evidence": evidence,
+        }
+    )
+    return enriched
+
+
+def _blank(row: dict) -> dict:
+    enriched = dict(row)
+    enriched.update(
+        {
+            "city_registered": None,
+            "city_verified": None,
+            "city_source": None,
+            "legal_form": None,
+            "founded_on": None,
+            "founded_on_basis": None,
+            "headcount": None,
+            "one_liner_en": None,
+            "sectors": [],
+            "announced_equity_round": False,
+            "funding_hint_url": None,
+            "evidence": [],
+        }
+    )
+    return enriched
+
+
+def _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people) -> list[dict]:
+    items: list[dict] = []
+
+    def add(url: str | None, quote: str | None) -> None:
+        text = " ".join((quote or "").split())
+        if not url or not text:
+            return
+        items.append({"url": url, "retrieved_on": stamp, "quote": text[:240]})
+
+    add(homepage_url, home.get("description"))
+    add(impressum_url, legal.get("address_quote"))
+    directors = legal.get("directors") or []
+    if directors:
+        add(impressum_url, ", ".join(directors))
+    add(team_url, people.get("quote"))
+    if home.get("founded"):
+        add(homepage_url, home["founded"].get("quote"))
+    return items
+
+
+def _first_page(getter, urls: list[str], homepage: str | None, base: str, needles: tuple[str, ...]):
+    seen: set[str] = set()
+    candidates = list(urls)
+    linked = _homepage_link(homepage or "", base, needles)
+    if linked:
+        candidates.append(linked)
+    for url in candidates:
+        if url in seen:
+            continue
+        seen.add(url)
+        html = _get(getter, url)
+        if html:
+            return url, html
+    return None, None
+
+
+def _homepage_link(html: str, base: str, needles: tuple[str, ...]) -> str | None:
+    if not html:
+        return None
+    soup = BeautifulSoup(html, "html.parser")
+    base_host = _bare(urlsplit(base).hostname or "")
+    for anchor in soup.find_all("a", href=True):
+        full = urljoin(base, anchor["href"]).split("#", 1)[0]
+        host = _bare(urlsplit(full).hostname or "")
+        path = urlsplit(full).path.lower()
+        if host != base_host:
+            continue
+        if any(needle in path for needle in needles):
+            return full
+    return None
+
+
+def _description(html: str) -> str | None:
+    soup = BeautifulSoup(html, "html.parser")
+    for attrs in ({"name": "description"}, {"property": "og:description"}):
+        tag = soup.find("meta", attrs=attrs)
+        content = (tag.get("content") if tag else "") or ""
+        text = " ".join(content.split())
+        if len(text.split()) >= 3:
+            return text
+    for paragraph in soup.find_all("p"):
+        text = " ".join(paragraph.get_text(" ", strip=True).split())
+        if len(text.split()) >= 8:
+            return text
+    return None
+
+
+def _twelve(text: str) -> str | None:
+    words = text.split()
+    if not words:
+        return None
+    return " ".join(words[:12])
+
+
+def _legal_form(text: str) -> str | None:
+    for form in _LEGAL_FORMS:
+        if re.search(rf"(?<![\wÄÖÜäöüß]){re.escape(form)}(?![\wÄÖÜäöüß])", text):
+            return form
+    return None
+
+
+def _directors(lines: list[str]) -> list[str]:
+    found: list[str] = []
+    seen: set[str] = set()
+    for line in lines:
+        match = _DIRECTOR.search(line)
+        if not match:
+            continue
+        chunk = match.group(1)
+        for part in re.split(r",| und | and |/", chunk):
+            _add_person(part.strip(" .:-"), found, seen)
+    return found
+
+
+def _add_person(raw: str, found: list[str], seen: set[str]) -> None:
+    text = " ".join(raw.split())
+    if text.casefold() in _SKIP_NAMES:
+        return
+    match = _PERSON.match(text)
+    if not match:
+        return
+    name = match.group(1)
+    if any(part.casefold() in _NAME_STOP for part in name.split()):
+        return
+    key = name.casefold()
+    if key in seen:
+        return
+    seen.add(key)
+    found.append(name)
+
+
+def _foreign_city(lines: list[str]) -> str | None:
+    for index, line in enumerate(lines):
+        if any(country in line.casefold() for country in _FOREIGN) and index > 0:
+            previous = lines[index - 1]
+            if previous[:1].isupper() and not any(ch.isdigit() for ch in previous) and len(previous.split()) <= 3:
+                return previous
+    return None
+
+
+def _address_quote(lines: list[str], city: str | None) -> str | None:
+    if not city:
+        return None
+    for index, line in enumerate(lines):
+        if _PLZ.search(line) and city in line:
+            start = max(0, index - 1)
+            return " ".join(lines[start : index + 1])
+    for index, line in enumerate(lines):
+        if city in line and not line.casefold().startswith("impressum"):
+            start = max(0, index - 1)
+            return " ".join(lines[start : index + 1])
+    return city
+
+
+def _dated_hint(text: str) -> dict | None:
+    for match in _date_matches(text):
+        start = max(0, match.start() - 80)
+        context = text[start : match.end()]
+        if not _DATE_CONTEXT.search(context):
+            continue
+        folded = context.casefold()
+        if any(token in folded for token in ("eintragung", "eingetragen", "handelsregister")):
+            basis = "register"
+        elif "exist" in folded or "förder" in folded or "foerder" in folded:
+            basis = "grant"
+        else:
+            basis = "artifact"
+        return {"date": match.group("iso"), "basis": basis, "quote": " ".join(context.split())[:240]}
+    return None
+
+
+def _date_matches(text: str):
+    numeric = re.compile(r"\b(?P<d>\d{1,2})\.(?P<m>\d{1,2})\.(?P<y>\d{4})\b")
+    named = re.compile(
+        r"\b(?P<d>\d{1,2})\.?\s+(?P<month>[A-Za-zÄÖÜäöüß]+)\s+(?P<y>\d{4})\b"
+    )
+    iso = re.compile(r"\b(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})\b")
+    for pattern in (numeric, iso):
+        for match in pattern.finditer(text):
+            year = int(match.group("y"))
+            month = int(match.group("m"))
+            day = int(match.group("d"))
+            if not _real_date(year, month, day):
+                continue
+            found = match.group(0)
+            yield _Dated(match.start(), match.end(), f"{year:04d}-{month:02d}-{day:02d}", found)
+    for match in named.finditer(text):
+        token = match.group("month").casefold()
+        month = _MONTHS.get(token) or _MONTHS.get(token.replace("ä", "a"))
+        if month is None:
+            continue
+        year = int(match.group("y"))
+        day = int(match.group("d"))
+        if not _real_date(year, month, day):
+            continue
+        yield _Dated(match.start(), match.end(), f"{year:04d}-{month:02d}-{day:02d}", match.group(0))
+
+
+class _Dated:
+    def __init__(self, start: int, end: int, iso: str, text: str) -> None:
+        self._start = start
+        self._end = end
+        self._iso = iso
+        self._text = text
+
+    def start(self) -> int:
+        return self._start
+
+    def end(self) -> int:
+        return self._end
+
+    def group(self, name: str) -> str:
+        if name == "iso":
+            return self._iso
+        return self._text
+
+
+def _real_date(year: int, month: int, day: int) -> bool:
+    try:
+        date(year, month, day)
+    except ValueError:
+        return False
+    return 1990 <= year <= 2035
+
+
+def _funding(text: str) -> dict:
+    closed = _CLOSED.search(text) is not None
+    raising = _RAISING.search(text) is not None
+    hint = closed or raising or _FUNDING_HINT.search(text) is not None
+    return {"closed": closed, "raising": raising and not closed, "hint": hint}
+
+
+def _sectors(text: str) -> list[str]:
+    folded = text.casefold()
+    found = []
+    for sector, patterns in _SECTORS:
+        if any(re.search(pattern, folded) for pattern in patterns):
+            found.append(sector)
+    return found
+
+
+def _lines(html: str) -> tuple[str, list[str]]:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+    text = soup.get_text("\n", strip=True)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return text, lines
+
+
+def _origin(domain: str) -> str:
+    raw = domain.strip()
+    if raw.startswith(("http://", "https://")):
+        parts = urlsplit(raw)
+        return f"{parts.scheme}://{parts.netloc}"
+    return "https://" + raw.strip("/")
+
+
+def _bare(host: str) -> str:
+    host = host.lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _get(getter, url: str) -> str | None:
+    try:
+        return getter(url)
+    except FetchError as exc:
+        logger.warning("skip %s", exc)
+        return None
+
+
+def _fetch(url: str) -> str:
+    global _last_fetch_at
+    if _last_fetch_at is not None:
+        gap = _PAUSE_S - (time.monotonic() - _last_fetch_at)
+        if gap > 0:
+            time.sleep(gap)
+    try:
+        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=_TIMEOUT_S)
+    except requests.RequestException as exc:
+        _last_fetch_at = time.monotonic()
+        raise FetchError(f"{exc} for {url}") from exc
+    _last_fetch_at = time.monotonic()
+    if response.status_code != 200:
+        raise FetchError(f"{response.status_code} for {url}")
+    encoding = response.encoding or "utf-8"
+    if encoding.lower() in {"iso-8859-1", "latin-1", "ascii"}:
+        encoding = "utf-8"
+    return response.content.decode(encoding, errors="replace")
+
+
+def _load_jsonl(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rows.append(json.loads(line))
+    return rows
+
+
+if __name__ == "__main__":
+    main()
