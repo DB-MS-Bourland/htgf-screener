@@ -9,7 +9,7 @@ import pytest
 from urllib.parse import urlsplit
 
 from pipeline.collect import FetchError, require_citable, run, slugify
-from pipeline.collect import accelerator, linkedin_google, sprind, startupdetector, university
+from pipeline.collect import accelerator, dehub, linkedin_google, sprind, startupdetector, university
 from pipeline.collect.startupdetector import parse_profile
 
 FIXTURES = Path(__file__).parent / "fixtures" / "startupdetector"
@@ -382,3 +382,66 @@ def test_linkedin_manual_line_validates():
     assert row["source_channel"] == "linkedin_manual"
     assert row["slug_candidate"] is True
     assert row["domain"] is None
+
+
+def test_dehub_extracts_companies_skips_a_marketing_hub_and_a_dead_hub(
+    monkeypatch, caplog: pytest.LogCaptureFixture
+):
+    one = "https://example.test/one"
+    dead = "https://example.test/dead"
+    marketing = "https://example.test/marketing"
+    monkeypatch.setattr(dehub, "TARGETS", {"one": one, "dead": dead, "marketing": marketing})
+    calls: list[str] = []
+
+    def getter(url: str) -> str:
+        calls.append(url)
+        if url == one:
+            return (FIXTURES.parent / "dehub" / "one.html").read_text(encoding="utf-8")
+        if url == marketing:
+            return (FIXTURES.parent / "dehub" / "marketing.html").read_text(encoding="utf-8")
+        raise FetchError(f"500 for {url}")
+
+    with caplog.at_level(logging.WARNING):
+        rows = dehub.collect(10, fetch=getter, now=NOW)
+    assert calls == [one, dead, marketing]
+    assert [(row["name"], row["domain"], row["description_raw"]) for row in rows] == [
+        ("Acus Laboratories GmbH", "acuslabs.com", "Spin-off software for labs."),
+        ("NexWafe GmbH", None, "Produktion von Siliziumwafern."),
+    ]
+    assert rows[1]["source_channel"] == "dehub"
+    assert rows[1]["source_url"] == one
+    assert rows[1]["city_registered"] is None
+    assert any("dead" in message for message in caplog.messages)
+
+
+def test_dehub_limit_is_per_target_and_profiles_wait(monkeypatch):
+    listing = "https://example.test/startups"
+    profile = "https://example.test/startups/percol"
+    other = "https://example.test/other"
+    monkeypatch.setattr(dehub, "TARGETS", {"seed": listing, "other": other})
+    pages = {
+        listing: f'<a href="{profile}"></a>',
+        profile: (
+            "<h1>Percol</h1>"
+            "<p>Automatisiert Prozesse, ohne dass Daten die EU verlassen.</p>"
+            '<a href="https://www.percol.de/de">Zur Percol Website</a>'
+        ),
+        other: (
+            '<a href="https://beta.example"><span class="card-title">Beta Works GmbH</span>'
+            '<span class="card-text">A second hub company.</span></a>'
+            '<a href="https://gamma.example"><span class="card-title">Gamma GmbH</span></a>'
+        ),
+    }
+    calls: list[str] = []
+
+    def getter(url: str) -> str:
+        calls.append(url)
+        return pages[url]
+
+    rows = dehub.collect(1, fetch=getter, now=NOW)
+    assert calls == [listing, other, profile]
+    assert [(row["name"], row["domain"], row["source_url"]) for row in rows] == [
+        ("Beta Works GmbH", "beta.example", other),
+        ("Percol", "percol.de", profile),
+    ]
+    assert rows[1]["description_raw"] == "Automatisiert Prozesse, ohne dass Daten die EU verlassen."
