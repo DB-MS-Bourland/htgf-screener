@@ -282,6 +282,21 @@ def test_funnel_counts_every_gate_and_writes_nothing(tmp_path: Path, capsys: pyt
     assert lines["founded_too_early"] == 0
 
 
+def test_funnel_and_funnel_rows_print_together(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    _prepare(
+        tmp_path,
+        [_candidate("foreign-gmbh", "Foreign GmbH", hq_country="AT")],
+        analyst=False,
+        memo=False,
+    )
+    with pytest.raises(SystemExit) as caught:
+        main(["--funnel", "--funnel-rows", "--root", str(tmp_path)])
+    assert caught.value.code == 0
+    output = capsys.readouterr().out
+    assert "total rows" in output
+    assert _slug_groups(output)["hq_not_germany"] == ["foreign-gmbh"]
+
+
 def test_funnel_rows_groups_slugs_and_writes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     _prepare(
         tmp_path,

@@ -154,10 +154,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--allow-missing-samples", action="store_true")
     args = parser.parse_args(argv)
     root = args.root or default_root()
-    if args.funnel_rows:
-        sys.exit(funnel_rows(root, args.input))
-    if args.funnel:
-        sys.exit(funnel(root, args.input))
+    if args.funnel or args.funnel_rows:
+        code = 0
+        if args.funnel:
+            code = funnel(root, args.input)
+        if args.funnel_rows:
+            code = funnel_rows(root, args.input)
+        sys.exit(code)
     sys.exit(
         build(
             root,
