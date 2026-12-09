@@ -141,6 +141,20 @@ def _memo_bytes() -> bytes:
     return module.valid_memo().encode("utf-8")
 
 
+def _slug_groups(text: str) -> dict[str, list[str]]:
+    groups: dict[str, list[str]] = {}
+    label = ""
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if line.startswith("  "):
+            groups.setdefault(label, []).append(line.strip())
+        else:
+            label = line.strip()
+            groups.setdefault(label, [])
+    return groups
+
+
 def _screened(root: Path) -> list[dict]:
     return json.loads((root / "data" / "screened.json").read_text(encoding="utf-8"))
 
@@ -266,6 +280,34 @@ def test_funnel_counts_every_gate_and_writes_nothing(tmp_path: Path, capsys: pyt
     assert lines["hq_not_germany"] == 1
     assert lines["passers"] == 1
     assert lines["founded_too_early"] == 0
+
+
+def test_funnel_rows_groups_slugs_and_writes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    _prepare(
+        tmp_path,
+        [
+            _candidate("acme-gmbh", "Acme GmbH"),
+            _candidate("acme-two", "  ACME   GmbH ", "leipzig"),
+            _candidate("foreign-gmbh", "Foreign GmbH", hq_country="AT", headcount=None),
+            _candidate("no-headcount", "No Headcount GmbH", headcount=None),
+            _candidate("large-team", "Large Team GmbH", headcount=12),
+        ],
+        analyst=False,
+        memo=False,
+    )
+    with pytest.raises(SystemExit) as caught:
+        main(["--funnel-rows", "--root", str(tmp_path)])
+    assert caught.value.code == 0
+    assert not (tmp_path / "data" / "screened.json").exists()
+    assert not (tmp_path / "data" / "rejections.jsonl").exists()
+    groups = _slug_groups(capsys.readouterr().out)
+    assert groups["duplicate"] == ["acme-two"]
+    assert groups["hq_not_germany"] == ["foreign-gmbh"]
+    assert "foreign-gmbh" not in groups["headcount only"]
+    assert groups["headcount_unknown"] == ["no-headcount"]
+    assert groups["headcount_over_limit"] == ["large-team"]
+    assert groups["headcount only"] == ["no-headcount", "large-team"]
+    assert "acme-gmbh" not in groups["headcount only"]
 
 
 def test_input_flag_reads_enriched_for_build_and_funnel(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

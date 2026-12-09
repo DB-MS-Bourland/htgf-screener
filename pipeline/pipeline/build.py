@@ -87,23 +87,38 @@ def build(
 def funnel(root: Path, source: str = "data/candidates.jsonl") -> int:
     """Count candidates through dedupe and every gate. Writes nothing."""
     rows = _load_jsonl(_input_path(root, source))
-    counts = {reason.value: 0 for reason in RejectReason}
+    _total, unique, groups, passers = _classify(rows)
+    counts = {reason: len(slugs) for reason, slugs in groups.items()}
+    _print_funnel(len(rows), unique, counts, len(passers))
+    return 0
+
+
+def funnel_rows(root: Path, source: str = "data/candidates.jsonl") -> int:
+    """Same pass as funnel, printing slugs under each reason. Writes nothing."""
+    rows = _load_jsonl(_input_path(root, source))
+    _total, _unique, groups, _passers = _classify(rows)
+    _print_funnel_rows(groups)
+    return 0
+
+
+def _classify(rows: list[dict]) -> tuple[int, int, dict[str, list[str]], list[str]]:
+    groups = {reason.value: [] for reason in RejectReason}
+    passers: list[str] = []
     seen: dict[str, str] = {}
-    passers = 0
     for row in rows:
+        slug = str(row.get("slug") or "")
         record = _record(row)
         key = dedupe_key(record)
         if key in seen:
-            counts[RejectReason.DUPLICATE.value] += 1
+            groups[RejectReason.DUPLICATE.value].append(slug)
             continue
-        seen[key] = str(row.get("slug") or "")
+        seen[key] = slug
         failure = check(record)
         if failure is not None:
-            counts[str(failure.reason)] += 1
+            groups[str(failure.reason)].append(slug)
             continue
-        passers += 1
-    _print_funnel(len(rows), len(seen), counts, passers)
-    return 0
+        passers.append(slug)
+    return len(rows), len(seen), groups, passers
 
 
 def _print_funnel(total: int, unique: int, counts: dict[str, int], passers: int) -> None:
@@ -115,15 +130,32 @@ def _print_funnel(total: int, unique: int, counts: dict[str, int], passers: int)
         print(f"{label:<{width}}  {count}")
 
 
+def _print_funnel_rows(groups: dict[str, list[str]]) -> None:
+    for reason in RejectReason:
+        _print_slug_group(reason.value, groups[reason.value])
+    headcount = groups[RejectReason.HEADCOUNT_UNKNOWN.value] + groups[RejectReason.HEADCOUNT_OVER_LIMIT.value]
+    _print_slug_group("headcount only", headcount)
+
+
+def _print_slug_group(label: str, slugs: list[str]) -> None:
+    print(label)
+    for slug in slugs:
+        print(f"  {slug}")
+    print()
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--funnel", action="store_true")
+    parser.add_argument("--funnel-rows", action="store_true")
     parser.add_argument("--input", default="data/candidates.jsonl")
     parser.add_argument("--root", type=Path, default=None)
     parser.add_argument("--allow-missing-samples", action="store_true")
     args = parser.parse_args(argv)
     root = args.root or default_root()
+    if args.funnel_rows:
+        sys.exit(funnel_rows(root, args.input))
     if args.funnel:
         sys.exit(funnel(root, args.input))
     sys.exit(
