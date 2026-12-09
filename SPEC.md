@@ -60,7 +60,7 @@ These are not announced rounds: EXIST, other public grants, prize money, a resea
 
 ## Gates
 
-Evaluated in this order. The first failure is the rejection reason. Later failures are not recorded. `detail` is free text.
+Before any gate runs, a row is keyed twice: normalised name plus `city_registered`, and registrable domain. Normalised name is lower case, with the legal form and punctuation stripped. A row whose name-city key or whose domain matches an earlier row is `duplicate` and does not reach the later gates. The first failure after that is the rejection reason. Later failures are not recorded. `detail` is free text. `pipeline/pipeline/schema.py` checks the fields those keys and gates read: Bundesland codes, the sector enum, A–E letters, and decimals on the closed range 0 to 1.
 
 | Order | Reason | Rule |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Tier 1, collected beside GitHub and Hugging Face, from public pages only:
 | Accelerators | APX, Entrepreneur First, Antler, Techstars Berlin, SpinLab, Merantix |
 | de:hub | Hub cohort and member pages that name a venture |
 | HTGF portfolio alumni | Founders now on a new venture. The portfolio page is a lead, not a pass |
-| `linkedin_google` | `site:` dorks against public Google results. German and English query strings live in the docstring of `pipeline/pipeline/linkedin_google.py`. LinkedIn coverage is non-reproducible and skewed to people who post. That limit is stated in `eval.md` |
+| `linkedin_google` | `site:` dorks against public Google results. German and English query strings live in the docstring of `pipeline/pipeline/collect/linkedin_google.py`. LinkedIn coverage is non-reproducible and skewed to people who post. That limit is stated in `eval.md` |
 
 Also used:
 
@@ -121,11 +121,67 @@ Photos come from the team page. `photo_source` is the page URL, or empty when no
 
 ## Analyst file, draft, score
 
-`score.py` drafts `data/analyst/{slug}.yml` from the row's evidence; the author corrects it; the committed YAML is what the tests recompute.
+`score.py` drafts `data/analyst/{slug}.yml` from the row's evidence; the author corrects it; the committed YAML is what the tests recompute. The draft writes `reviewed: false`. Only the author sets `reviewed: true`. The build fails on any analyst file that is missing `reviewed: true`.
 
 The draft command calls a model and needs a local key and network. `python -m pipeline.build` does not call a model. The browser does not call a model. The score bands are the tables in `score.py`. There is no `rubric.yaml`.
 
-The YAML holds levels, not points. `score.py` maps each level to one integer, applies the wrapper cap, and sums.
+The YAML holds levels, not points. Each scored component is one object: `level`, `justification`, `evidence_url`. `defensibility_score` also has `wrapper`. `score.py` maps each level to one integer, applies the wrapper cap, and sums. `schema.py` rejects a file that does not match this shape.
+
+```yaml
+slug: example-gmbh
+drafted_by: model
+drafted_on: 2026-12-09
+reviewed: false
+reviewed_on:
+team:
+  level: named
+  justification: …
+  evidence_url: https://example.com/team
+wedge:
+  level: named_workflow
+  justification: …
+  evidence_url: https://example.com
+timing_score:
+  level: loose
+  justification: …
+  evidence_url: https://example.com
+distribution:
+  level: path
+  justification: …
+  evidence_url: https://example.com
+defensibility_score:
+  level: early
+  justification: …
+  evidence_url: https://example.com
+  wrapper: true
+fit:
+  level: plausible
+  justification: …
+  evidence_url: https://example.com
+htgf_fit:
+  grade: C
+  anchor: …
+  justification: …
+timing:
+  grade: C
+  anchor: …
+  justification: …
+defensibility:
+  grade: C
+  anchor: …
+  justification: …
+risk:
+  grade: C
+  anchor: …
+  justification: …
+pos_asset_light: 0.5
+pos_moat: 0.5
+fazit: beobachten
+fazit_reason: …
+next_step: …
+```
+
+`drafted_by` on the draft commit names the model. The author does not change it when reviewing. `reviewed_on` is the date the author sets `reviewed: true`. The block above is the shape, not a company in the set.
 
 | Component | Max | Levels → points |
 | --- | --- | --- |
@@ -215,9 +271,9 @@ The English one-liner is the first line of the file, before the masthead.
   "score_components": {
     "team": 0,
     "wedge": 0,
-    "timing": 0,
+    "timing_score": 0,
     "distribution": 0,
-    "defensibility": 0,
+    "defensibility_score": 0,
     "fit": 0
   },
   "htgf_fit": {"grade": "C", "anchor": "…", "justification": "…"},
@@ -236,7 +292,7 @@ The English one-liner is the first line of the file, before the masthead.
 
 The object above is a shape, not a company in the set. `legal_status` is `registered` or `pre_registration`. `bundesland` is the Federal Statistical Office code (BB, BE, BW, BY, HB, HE, HH, MV, NI, NW, RP, SH, SL, SN, ST, TH). `sectors` is a non-empty subset of: `applied-llm`, `vertical-software`, `infrastructure-ml`, `computer-vision`, `speech`, `robotics-software`, `developer-tools`, `security`, `industrial-ai`, `climate-software`, `fintech-ai`, `legal-ai`, `health-software`.
 
-`score_components.timing` and `score_components.defensibility` are the integers. `timing` and `defensibility` on the record are the grade objects.
+`score_components` uses the same keys as the bands table: `team`, `wedge`, `timing_score`, `distribution`, `defensibility_score`, `fit`. Those values are the integers. `timing` and `defensibility` on the record are the grade objects.
 
 German labels for the sector keys, used by the browser: Angewandte Sprachmodelle, Branchensoftware, ML-Infrastruktur, Bildverstehen, Sprache, Robotik-Software, Entwicklerwerkzeuge, Sicherheit, Industrielle KI, Klima-Software, Finanz-KI, Legal-KI, Gesundheitssoftware. The query is a case-insensitive substring over name, aliases, `city_registered`, the sector key, that German label, the English one-liner, and the memo. There is no synonym file.
 
@@ -265,7 +321,7 @@ At the repo root. It records, for this run:
 - Sector bias.
 - Cases the rubric misjudges.
 - What breaks above 1,000 rows.
-- The grade distribution across the run.
+- The grade distribution across the run. At n=7 this is anecdotal, not a distribution worth reading. The file says that in one sentence.
 - The register date is a proxy for founding.
 - LinkedIn coverage is non-reproducible and skewed to people who post.
 
@@ -282,15 +338,23 @@ Empty and error states say what failed: no matching row, or a data file missing.
 
 The app reads only the committed JSON, JSONL, memos, and co-investor file. It has no write API. The README carries the one sentence on refusing a cross-site state-changing request. This spec does not.
 
+The screen is usable at 390px. That is the width a reviewer gets opening the link from LinkedIn. The method page, the memo, and the rejection log wrap at that width. Nothing requires a horizontal scroll to read a name, a score, or a gate.
+
+## Deploy
+
+Vercel. Framework preset Next.js. Build command `npm run build`, run from `web/`. `data/assets/` is committed. It is not listed in `.gitignore`. The deployment reads the same JSON and memos as a local run. No environment variable is required to render the set.
+
 ## Pipeline
 
 Python 3.12. Dependencies pinned in `pipeline/pyproject.toml`.
 
 `score.py` drafts `data/analyst/{slug}.yml` from the row's evidence; the author corrects it; tests recompute from the committed YAML.
 
-`python -m pipeline.build` reads the corrected YAML, applies gates, scores, checks memo budgets, markers, the unverified-city line, and the sample copies, and writes `data/screened.json` and `data/rejections.jsonl`. It exits non-zero if a screened row is missing a memo, three evidence URLs, or the English one-liner. It does not call a model and does not use the network.
+Each slug is two commits, in this order, and nothing else rewrites them: `analyst: <slug> draft`, then `analyst: <slug> reviewed`. The first is the model draft with `reviewed: false`. The second is the author's correction with `reviewed: true`. The diff between them is the audit trail. Those commits are not squashed, not rebased, and not amended.
 
-Refresh commands live in `pipeline/pipeline/collect.py` and `pipeline/pipeline/linkedin_google.py`. They write under `data/raw/`, which is not committed. A reviewer does not need them.
+`python -m pipeline.build` reads the corrected YAML, rejects a file `schema.py` does not accept, dedupes on normalised name plus city and on domain, applies gates, scores, checks memo budgets, markers, the unverified-city line, and the sample copies, and writes `data/screened.json` and `data/rejections.jsonl`. It exits non-zero if a screened row is missing a memo, three evidence URLs, or the English one-liner, or if any analyst file lacks `reviewed: true`. It does not call a model and does not use the network.
+
+Refresh commands live in `pipeline/pipeline/collect/`. One module per source: `startupdetector.py`, `sprind.py`, `exist.py`, `university.py`, `accelerator.py`, `dehub.py`, `alumni.py`, `linkedin_google.py`, re-exported from `collect/__init__.py`. They write under `data/raw/`, which is not committed. `data/assets/` is committed. A reviewer does not need a refresh.
 
 Tests, with no network:
 
@@ -301,7 +365,7 @@ Tests, with no network:
 
 ## Files
 
-Tool and documents, 28 files. The seven ventures add 21 more: seven analyst files, seven memos, seven sample copies. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one, and are not part of either count. `SPEC.md` is already here. `README.md` is replaced.
+Tool and documents, 38 files. The collector package is what pushed the tree past 28. The seven ventures add 21 more: seven analyst files, seven memos, seven sample copies. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one, and are not part of either count. `data/assets/` is not gitignored. `SPEC.md` is already here. `README.md` is replaced.
 
 ```
 README.md
@@ -315,16 +379,26 @@ data/photo_review.md
 samples/SELECTION.md
 pipeline/pyproject.toml
 pipeline/pipeline/__init__.py
+pipeline/pipeline/schema.py
 pipeline/pipeline/gates.py
 pipeline/pipeline/score.py
 pipeline/pipeline/build.py
 pipeline/pipeline/photos.py
-pipeline/pipeline/collect.py
-pipeline/pipeline/linkedin_google.py
+pipeline/pipeline/collect/__init__.py
+pipeline/pipeline/collect/startupdetector.py
+pipeline/pipeline/collect/sprind.py
+pipeline/pipeline/collect/exist.py
+pipeline/pipeline/collect/university.py
+pipeline/pipeline/collect/accelerator.py
+pipeline/pipeline/collect/dehub.py
+pipeline/pipeline/collect/alumni.py
+pipeline/pipeline/collect/linkedin_google.py
 pipeline/tests/test_gates.py
 pipeline/tests/test_score.py
 web/package.json
 web/tsconfig.json
+web/next.config.ts
+web/postcss.config.mjs
 web/app/globals.css
 web/app/layout.tsx
 web/app/page.tsx
@@ -342,7 +416,7 @@ data/memos/{slug}.md             ×7
 samples/{slug}.md                ×7
 ```
 
-Not in the tree: shadcn, `components.json`, `postcss.config.mjs`, `web/components/ui/`, `web/lib/i18n.ts`, a locale switch, `data/synonyms.json`, `pipeline/synonyms.py`, `test_synonyms.py`, `test_build.py`, `data/sources.json`, `rubric.yaml`.
+Not in the tree: shadcn, `components.json`, `web/components/ui/`, `web/lib/i18n.ts`, a locale switch, `data/synonyms.json`, `pipeline/synonyms.py`, `test_synonyms.py`, `test_build.py`, `data/sources.json`, `rubric.yaml`, a single `collect.py`.
 
 ## Out of scope
 
@@ -356,4 +430,6 @@ A reviewer who clones the public repo can:
 2. Run the pipeline tests with no network and no key, and see the committed scores match `score.py`.
 3. Open the German browser, query a name or the English one-liner, and open that memo.
 4. See a memo within 850 words, with markers on the factual claims, the four grades, a bottom-up market with the arithmetic, kill criteria, the AI-Act flag, co-investors taken from the YAML, and a Fazit of `call`, `kein_call`, or `beobachten`.
-5. Read `eval.md` and the method page and see the as-of pin, the sources that were not used, the GitHub and Hugging Face bias, and that LinkedIn dorks are not reproducible.
+5. Read `eval.md` and the method page and see the as-of pin, the sources that were not used, the GitHub and Hugging Face bias, and that LinkedIn dorks are not reproducible. The grade tally is labelled anecdotal.
+6. Open the history of any screened slug and see `analyst: <slug> draft` against `analyst: <slug> reviewed`, with no squash hiding the diff.
+7. The app renders on a 390px viewport.
