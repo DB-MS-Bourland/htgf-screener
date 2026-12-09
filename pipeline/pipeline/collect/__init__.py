@@ -96,7 +96,7 @@ class FetchError(Exception):
     """A page was not retrieved with status 200."""
 
 
-def fetch(url: str, *, pause: float = _PAUSE_S) -> str:
+def fetch(url: str, *, pause: float = _PAUSE_S, data: dict | None = None) -> str:
     global _last_fetch_at
     error: FetchError | None = None
     for _attempt in range(2):
@@ -105,11 +105,11 @@ def fetch(url: str, *, pause: float = _PAUSE_S) -> str:
             if gap > 0:
                 time.sleep(gap)
         try:
-            response = requests.get(
-                url,
-                headers={"User-Agent": USER_AGENT},
-                timeout=_TIMEOUT_S,
-            )
+            request = requests.post if data is not None else requests.get
+            kwargs: dict = {"headers": {"User-Agent": USER_AGENT}, "timeout": _TIMEOUT_S}
+            if data is not None:
+                kwargs["data"] = data
+            response = request(url, **kwargs)
             if response.status_code == 200:
                 _last_fetch_at = time.monotonic()
                 return response.text
@@ -179,12 +179,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--source", required=True)
     parser.add_argument("--limit", type=int, default=50)
     args = parser.parse_args(argv)
-    from pipeline.collect import sprind, startupdetector, university
+    from pipeline.collect import accelerator, sprind, startupdetector, university
 
     sources = {
         "startupdetector": startupdetector,
         "sprind": sprind,
         "university": university,
+        "accelerator": accelerator,
     }
     module = sources.get(args.source)
     if module is None:

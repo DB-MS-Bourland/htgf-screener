@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.collect import FetchError, run, slugify
-from pipeline.collect import sprind, startupdetector, university
+from pipeline.collect import accelerator, sprind, startupdetector, university
 from pipeline.collect.startupdetector import parse_profile
 
 FIXTURES = Path(__file__).parent / "fixtures" / "startupdetector"
@@ -232,3 +232,66 @@ def test_university_sitemap_skips_news_and_press_pages(monkeypatch):
         ("Beta GmbH", "beta.example"),
         ("Unit Berlin GmbH", "unit-berlin.example"),
     ]
+
+
+def test_accelerator_extracts_domain_keeps_missing_link_and_skips_a_dead_target(
+    monkeypatch, caplog: pytest.LogCaptureFixture
+):
+    one = "https://example.test/one"
+    dead = "https://example.test/dead"
+    two = "https://example.test/two"
+    monkeypatch.setattr(accelerator, "TARGETS", {"one": one, "dead": dead, "two": two})
+    calls: list[str] = []
+
+    def getter(url: str, data=None) -> str:
+        calls.append(url)
+        if url == one:
+            return (FIXTURES.parent / "accelerator" / "one.html").read_text(encoding="utf-8")
+        if url == two:
+            return (FIXTURES.parent / "accelerator" / "two.html").read_text(encoding="utf-8")
+        raise FetchError(f"500 for {url}")
+
+    with caplog.at_level(logging.WARNING):
+        rows = accelerator.collect(12, fetch=getter, now=NOW)
+    assert calls == [one, dead, two]
+    assert [(row["name"], row["domain"], row["description_raw"]) for row in rows] == [
+        ("Acus Laboratories GmbH", "acuslabs.com", "Spin-off software."),
+        ("NexWafe GmbH", None, "Produktion von Siliziumwafern."),
+        ("Beta Works GmbH", "beta.example", "A second cohort company."),
+    ]
+    assert rows[1]["source_channel"] == "accelerator"
+    assert rows[1]["city_registered"] is None
+    assert any("dead" in message for message in caplog.messages)
+
+
+def test_accelerator_uses_the_sitemap_when_the_listing_has_no_companies(monkeypatch):
+    root = "https://example.test/startups"
+    sitemap = "https://example.test/sitemap.xml"
+    company = "https://example.test/portfolio/stromdao"
+    monkeypatch.setattr(accelerator, "TARGETS", {"spinlab": root})
+    xml = (
+        '<?xml version="1.0"?><urlset>'
+        "<url><loc>https://example.test/blog/news</loc></url>"
+        f"<url><loc>{company}</loc></url>"
+        "</urlset>"
+    )
+    calls: list[str] = []
+
+    def getter(url: str, data=None) -> str:
+        calls.append(url)
+        if url == root:
+            return "<html><body><h1>Our startup portfolio</h1></body></html>"
+        if url == sitemap:
+            return xml
+        if url == company:
+            return (
+                "<h1>STROMDAO</h1>"
+                "<p>STROMDAO builds a network for energy market transactions.</p>"
+                '<a href="https://stromdao.de/">Click here to visit the website</a>'
+            )
+        raise AssertionError(url)
+
+    rows = accelerator.collect(12, fetch=getter, now=NOW)
+    assert calls == [root, sitemap, company]
+    assert [(row["name"], row["domain"]) for row in rows] == [("STROMDAO", "stromdao.de")]
+    assert rows[0]["description_raw"].startswith("STROMDAO builds")
