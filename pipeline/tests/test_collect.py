@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.collect import FetchError, run, slugify
+from urllib.parse import urlsplit
+
+from pipeline.collect import FetchError, require_citable, run, slugify
 from pipeline.collect import accelerator, sprind, startupdetector, university
 from pipeline.collect.startupdetector import parse_profile
 
@@ -295,3 +297,45 @@ def test_accelerator_uses_the_sitemap_when_the_listing_has_no_companies(monkeypa
     assert calls == [root, sitemap, company]
     assert [(row["name"], row["domain"]) for row in rows] == [("STROMDAO", "stromdao.de")]
     assert rows[0]["description_raw"].startswith("STROMDAO builds")
+
+
+def test_source_url_is_a_page_and_never_an_endpoint(monkeypatch):
+    portfolio = "https://www.joinef.com/portfolio/"
+    monkeypatch.setattr(accelerator, "TARGETS", {"entrepreneur-first-berlin": portfolio})
+    html = """
+    <div class="tile tile--company">
+      <div data-companyslug="alcemy"></div>
+      <h4 class="tile__name">Alcemy</h4>
+      <a class="locationtag">Berlin</a>
+      <div class="tile__description">Cement.</div>
+    </div>
+    <div class="tile tile--company">
+      <div data-companyslug="missing"></div>
+      <h4 class="tile__name">Missing Co</h4>
+      <a class="locationtag">Berlin</a>
+    </div>
+    """
+    calls: list[str] = []
+
+    def getter(url: str, data=None) -> str:
+        calls.append(url)
+        if url == portfolio:
+            return html
+        if url == "https://www.joinef.com/companies/alcemy/":
+            return "<h1>Alcemy</h1>"
+        raise FetchError(f"404 for {url}")
+
+    rows = accelerator.collect(5, fetch=getter, now=NOW)
+    assert [row["source_url"] for row in rows] == [
+        "https://www.joinef.com/companies/alcemy/",
+        accelerator.EF_BERLIN,
+    ]
+    assert rows[0]["domain"] is None
+    require_citable(rows)
+    assert "admin-ajax.php" not in calls
+    saved = Path(__file__).resolve().parents[2] / "data" / "candidates.jsonl"
+    for line in saved.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        url = json.loads(line).get("source_url") or ""
+        assert not urlsplit(url).path.lower().endswith(".php")

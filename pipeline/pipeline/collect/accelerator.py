@@ -10,9 +10,13 @@ Routes that worked:
 - APX: the homepage slider on https://apx.vc/. The portfolio app at
   apx.network returns 400, and the portfolio sitemap URLs 404, so the
   companies there have no outbound site.
-- Entrepreneur First Berlin: the portfolio HTML plus the same public
-  load-more request the page uses. Only tiles tagged Berlin are kept.
-  Those tiles do not link to the company's own site.
+- Entrepreneur First Berlin: tiles are read from the public load-more
+  response, which is an endpoint and is never stored. Each row is cited
+  from https://www.joinef.com/companies/<slug>/ when that page exists,
+  and from the Berlin portfolio page
+  https://www.joinef.com/portfolio/?filter-location=berlin when it 404s.
+  The tiles do not link to the company's own site, so domain stays null.
+  Enrichment resolves those domains by name.
 - Antler Berlin: the server-rendered portfolio at
   https://www.antler.co/portfolio. Its sitemap 404s. The Berlin program
   is the set of cards whose country is Germany.
@@ -94,6 +98,7 @@ _SKIP_NAMES = {
     "site",
 }
 _EF_AJAX = "https://www.joinef.com/wp-admin/admin-ajax.php"
+EF_BERLIN = "https://www.joinef.com/portfolio/?filter-location=berlin"
 
 
 def collect(limit: int, fetch=None, now: str | None = None) -> list[dict]:
@@ -140,6 +145,10 @@ def collect(limit: int, fetch=None, now: str | None = None) -> list[dict]:
                 if key in seen:
                     continue
                 seen.add(key)
+                if cursor["key"] == "entrepreneur-first-berlin":
+                    _cite_ef(getter, row)
+                else:
+                    row.pop("_company_slug", None)
                 rows.append(row)
                 cursor["taken"] += 1
             if cursor["taken"] >= per_target or len(rows) >= MAX_ROWS:
@@ -204,13 +213,28 @@ def _tile(node, page_host: str, page_url: str, fetched_at: str) -> dict | None:
     heading = node.select_one("h4.tile__name") or node.select_one("[data-companyname]")
     name = " ".join(heading.get_text(" ", strip=True).split()) if heading else ""
     desc = node.select_one(".tile__description")
-    return _row(
+    row = _row(
         name,
         _first_host(node, page_host),
         _text(desc) if desc else None,
         page_url,
         fetched_at,
     )
+    slug_node = node.select_one("[data-companyslug]")
+    if row is not None and slug_node is not None and slug_node.get("data-companyslug"):
+        row["_company_slug"] = slug_node["data-companyslug"].strip()
+    return row
+
+
+def _cite_ef(getter, row: dict) -> None:
+    slug = (row.pop("_company_slug", None) or slugify(row["name"])).strip("/")
+    page = f"https://www.joinef.com/companies/{slug}/"
+    try:
+        _load(getter, page, None)
+    except FetchError as exc:
+        logger.warning("skip %s", exc)
+        page = EF_BERLIN
+    row["source_url"] = page
 
 
 def _article(node, page_host: str, page_url: str, fetched_at: str) -> dict | None:

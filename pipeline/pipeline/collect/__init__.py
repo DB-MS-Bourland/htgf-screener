@@ -7,6 +7,7 @@ import json
 import logging
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 
@@ -155,6 +156,14 @@ def dedupe_domains(rows: list[dict]) -> list[dict]:
     return kept
 
 
+def require_citable(rows: list[dict]) -> None:
+    """source_url is the page a row was parsed from, never an endpoint."""
+    for row in rows:
+        url = row.get("source_url") or ""
+        if urlsplit(url).path.lower().endswith(".php"):
+            raise ValueError(f"source_url must be a page, not an endpoint: {url}")
+
+
 def run(source_module, limit: int, *, root: Path | None = None, fetch=None, now: str | None = None) -> int:
     kwargs: dict = {}
     if fetch is not None:
@@ -162,6 +171,7 @@ def run(source_module, limit: int, *, root: Path | None = None, fetch=None, now:
     if now is not None:
         kwargs["now"] = now
     rows = dedupe_domains(list(source_module.collect(limit, **kwargs)))
+    require_citable(rows)
     base = root if root is not None else Path(__file__).resolve().parents[3]
     path = base / "data" / "candidates.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
