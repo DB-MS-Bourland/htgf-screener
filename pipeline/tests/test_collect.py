@@ -165,3 +165,36 @@ def test_university_extracts_domain_keeps_missing_link_and_skips_a_dead_target(
     assert rows[1]["source_channel"] == "university"
     assert rows[1]["city_registered"] is None
     assert any("dead" in message for message in caplog.messages)
+
+
+def test_university_limit_is_per_target_and_second_pages_wait(monkeypatch):
+    first = "https://example.test/a"
+    second = "https://example.test/a?page=2"
+    other = "https://example.test/b"
+    monkeypatch.setattr(university, "TARGETS", {"a": first, "b": other})
+    pages = {
+        first: (
+            '<a href="https://alpha.example">Alpha GmbH</a>'
+            '<a class="next" href="?page=2">next</a>'
+        ),
+        second: '<a href="https://alpha-two.example">Alpha Two GmbH</a>',
+        other: '<a href="https://beta.example">Beta GmbH</a>',
+    }
+    calls: list[str] = []
+
+    def getter(url: str) -> str:
+        calls.append(url)
+        return pages[url]
+
+    rows = university.collect(1, fetch=getter, now=NOW)
+    assert calls == [first, other]
+    assert [row["name"] for row in rows] == ["Alpha GmbH", "Beta GmbH"]
+
+    calls.clear()
+    rows = university.collect(2, fetch=getter, now=NOW)
+    assert calls == [first, other, second]
+    assert [row["name"] for row in rows] == ["Alpha GmbH", "Beta GmbH", "Alpha Two GmbH"]
+
+    monkeypatch.setattr(university, "MAX_ROWS", 1)
+    calls.clear()
+    assert [row["name"] for row in university.collect(5, fetch=getter, now=NOW)] == ["Alpha GmbH"]

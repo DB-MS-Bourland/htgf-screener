@@ -1,8 +1,11 @@
 """University spin-off and transfer listings.
 
 Each key in TARGETS is one public page. A dead URL is logged and the
-other pages still run. Listed companies are often years old; they are
-not filtered, so founded_too_early can reject them later.
+other pages still run. ``collect(limit)`` takes at most ``limit`` rows
+from each target and stops at 400 rows for the run. The first page of
+every reachable target is fetched before any target's second page.
+Listed companies are often years old; they are not filtered, so
+founded_too_early can reject them later.
 
 Max Planck Innovation publishes the spin-off list as outbound links.
 Fraunhofer Venture's own portfolio page does not. The investment-hub
@@ -23,7 +26,7 @@ from pipeline.collect import FetchError, fetch as default_fetch, new_row, slugif
 logger = logging.getLogger(__name__)
 
 SOURCE = "university"
-MAX_ROWS = 150
+MAX_ROWS = 400
 TARGETS = {
     "max-planck-innovation": "https://max-planck-innovation.de/ausgründung/innovative-ausgründungen.html",
     "fraunhofer-venture": "https://fraunhoferinvestmenthub.de/start-ups/",
@@ -78,23 +81,51 @@ _SUFFIX = re.compile(r"\b(gmbh|ag|ug|inc|ltd|labs|lab|se|kg|gbr|bv|oy|ab)\b", re
 
 
 def collect(limit: int, fetch=None, now: str | None = None) -> list[dict]:
+    """Collect up to ``limit`` rows from each target, and at most ``MAX_ROWS`` overall.
+
+    Pages are visited round-robin: every reachable target's first page is
+    fetched before any target's second page.
+    """
     getter = fetch or default_fetch
     stamp = now or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    stop = min(limit, MAX_ROWS) if limit > 0 else 0
+    per_target = limit if limit > 0 else 0
     rows: list[dict] = []
     seen: set[str] = set()
-    for url in TARGETS.values():
-        if len(rows) >= stop:
-            break
-        for page_url, html in _pages(getter, url):
-            for row in parse_listing(html, page_url, stamp):
+    cursors = [
+        {"key": key, "url": url, "taken": 0, "seen_urls": set()}
+        for key, url in TARGETS.items()
+    ]
+    while len(rows) < MAX_ROWS and any(c["url"] and c["taken"] < per_target for c in cursors):
+        for cursor in cursors:
+            if len(rows) >= MAX_ROWS:
+                break
+            url = cursor["url"]
+            if not url or cursor["taken"] >= per_target or url in cursor["seen_urls"]:
+                cursor["url"] = None
+                continue
+            cursor["seen_urls"].add(url)
+            cursor["url"] = None
+            try:
+                html = getter(url)
+            except FetchError as exc:
+                logger.warning("skip %s", exc)
+                continue
+            for row in parse_listing(html, url, stamp):
+                if cursor["taken"] >= per_target or len(rows) >= MAX_ROWS:
+                    break
                 key = row["name"].casefold()
                 if key in seen:
                     continue
                 seen.add(key)
                 rows.append(row)
-                if len(rows) >= stop:
-                    return rows
+                cursor["taken"] += 1
+            if cursor["taken"] >= per_target or len(rows) >= MAX_ROWS:
+                continue
+            nxt = _next_link(html, url)
+            if nxt and nxt not in cursor["seen_urls"]:
+                cursor["url"] = nxt
+    for cursor in cursors:
+        logger.warning("%s %s", cursor["key"], cursor["taken"])
     return rows
 
 
@@ -138,20 +169,6 @@ def parse_listing(html: str, page_url: str, fetched_at: str) -> list[dict]:
         container = card or heading.parent or heading
         add(name, _first_host(container, page_host), _blurb(container, name))
     return rows
-
-
-def _pages(getter, url: str):
-    seen: set[str] = set()
-    while url and url not in seen:
-        seen.add(url)
-        try:
-            html = getter(url)
-        except FetchError as exc:
-            logger.warning("skip %s", exc)
-            break
-        yield url, html
-        nxt = _next_link(html, url)
-        url = nxt if nxt and nxt not in seen else ""
 
 
 def _card(heading):
