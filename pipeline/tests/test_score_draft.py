@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from pipeline.score import draft, prompt_payload
+from pipeline.score import draft, draft_model, prompt_payload
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "draft_acme.json"
 _RECORDED = _FIXTURE.read_text(encoding="utf-8")
@@ -38,7 +38,7 @@ def _root(tmp_path: Path) -> Path:
 
 
 def _complete(payload: dict, model: str) -> str:
-    assert model == "gpt-4.1-mini"
+    assert model == "openai-gpt-54-mini"
     assert set(payload) == {"one_liner", "sectors", "evidence_quotes"}
     encoded = json.dumps(payload)
     assert "Acme GmbH" not in encoded
@@ -51,7 +51,7 @@ def test_valid_recorded_response_writes_analyst_file(tmp_path: Path):
     path = draft("acme", root=_root(tmp_path), complete=_complete)
     written = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert written["slug"] == "acme"
-    assert written["drafted_by"] == "gpt-4.1-mini"
+    assert written["drafted_by"] == "openai-gpt-54-mini"
     assert written["drafted_on"]
     assert written["reviewed"] is False
     assert written["reviewed_on"] is None
@@ -64,6 +64,24 @@ def test_valid_recorded_response_writes_analyst_file(tmp_path: Path):
         assert written[name]["grade"] in "ABCDE"
     assert written["defensibility_score"]["wrapper"] is False
     assert written["fazit"] == "beobachten"
+
+
+def test_draft_model_default_when_unset(monkeypatch):
+    monkeypatch.delenv("DRAFT_MODEL", raising=False)
+    assert draft_model() == "openai-gpt-54-mini"
+
+
+def test_draft_model_env_overrides_default(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("DRAFT_MODEL", "env-draft-model")
+    assert draft_model() == "env-draft-model"
+
+    def complete(_payload: dict, model: str) -> str:
+        assert model == "env-draft-model"
+        return _RECORDED
+
+    path = draft("acme", root=_root(tmp_path), complete=complete)
+    written = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert written["drafted_by"] == "env-draft-model"
 
 
 def test_prompt_payload_is_only_the_three_fields():

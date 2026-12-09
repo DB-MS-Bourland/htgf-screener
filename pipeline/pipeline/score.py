@@ -1,7 +1,7 @@
 """Score bands and draft.
 
 `python -m pipeline.score --draft <slug>` reads one enriched row and asks
-the model named by DRAFT_MODEL (default gpt-4.1-mini) for an analyst file.
+the model named by DRAFT_MODEL (default openai-gpt-54-mini) for an analyst file.
 The request contains only the one-liner, the sectors, and the evidence
 quotes. OPENAI_API_KEY is read from the environment; `.env` at the repo
 root is loaded for a local key and is not committed.
@@ -76,7 +76,7 @@ LEVEL_POINTS: dict[str, dict[str, int]] = {
 _REPO = Path(__file__).resolve().parents[2]
 load_dotenv(_REPO / ".env")
 
-_DEFAULT_MODEL = "gpt-4.1-mini"
+_DEFAULT_MODEL = "openai-gpt-54-mini"
 _COMPONENTS = (
     ("team", TeamComponent, TeamLevel),
     ("wedge", WedgeComponent, WedgeLevel),
