@@ -190,6 +190,37 @@ def test_screened_sorted_by_score_then_slug(tmp_path: Path):
     assert [row["slug"] for row in _screened(tmp_path)] == ["a-gmbh", "m-gmbh", "z-gmbh"]
 
 
+def test_sparse_row_rejects_unknown_fields_without_raising(tmp_path: Path):
+    enough = {
+        "hq_country": "DE",
+        "city_verified": True,
+        "city_source": "https://a.de/impressum",
+        "one_liner_en": "A product.",
+        "evidence": [{"url": "https://a.de", "quote": "one"}],
+    }
+    _prepare(
+        tmp_path,
+        [
+            {"slug": "no-date", "name": "No Date", **enough},
+            {
+                "slug": "no-headcount",
+                "name": "No Headcount",
+                "founded_on": "2025-11-02",
+                "founded_on_basis": "register",
+                **enough,
+            },
+        ],
+        analyst=False,
+        memo=False,
+    )
+    assert build(tmp_path) == 0
+    assert _screened(tmp_path) == []
+    assert [row["reason"] for row in _rejections(tmp_path)] == [
+        "founded_unknown",
+        "headcount_unknown",
+    ]
+
+
 def test_check_writes_nothing(tmp_path: Path):
     _prepare(tmp_path, [_candidate("acme-gmbh", "Acme GmbH")])
     with pytest.raises(SystemExit) as caught:

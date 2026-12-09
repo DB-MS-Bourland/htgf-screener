@@ -243,6 +243,7 @@ class Record:
     fazit: Fazit
     evidence: list[Evidence]
     memo: str
+    domain: str | None = None
 
 
 def validate_analyst(analyst: Analyst) -> None:

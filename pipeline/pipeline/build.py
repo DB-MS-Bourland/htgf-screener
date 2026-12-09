@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from enum import StrEnum
 from pathlib import Path
 
 import yaml
@@ -15,8 +14,11 @@ from pipeline.schema import (
     Analyst,
     DefensibilityComponent,
     DistributionComponent,
+    Evidence,
+    Fazit,
     FitComponent,
     Grade,
+    Record,
     TeamComponent,
     TimingComponent,
     WedgeComponent,
@@ -39,12 +41,13 @@ def build(root: Path, *, check_only: bool = False) -> int:
 
     for row in rows:
         slug = str(row.get("slug") or "")
-        key = dedupe_key(_namespace(row))
+        record = _record(row)
+        key = dedupe_key(record)
         if key in seen:
             rejections.append(_rejection(row, "duplicate", f"duplicate of {seen[key]}"))
             continue
         seen[key] = slug
-        failure = check(_namespace(row))
+        failure = check(record)
         if failure is not None:
             rejections.append(_rejection(row, str(failure.reason), failure.detail))
             continue
@@ -104,8 +107,7 @@ def _score_passer(data: Path, row: dict) -> tuple[dict | None, str | None]:
     scored["risk"] = _dump_grade(analyst.risk)
     scored["pos_asset_light"] = analyst.pos_asset_light
     scored["pos_moat"] = analyst.pos_moat
-    fazit = analyst.fazit
-    scored["fazit"] = fazit.value if isinstance(fazit, StrEnum) else str(fazit)
+    scored["fazit"] = analyst.fazit.value
     scored["memo"] = f"memos/{slug}.md"
     return scored, None
 
@@ -136,7 +138,7 @@ def _load_analyst(raw: dict) -> Analyst:
         risk=grade(raw["risk"]),
         pos_asset_light=raw["pos_asset_light"],
         pos_moat=raw["pos_moat"],
-        fazit=raw["fazit"],
+        fazit=Fazit(raw["fazit"]),
         fazit_reason=raw["fazit_reason"],
         next_step=raw["next_step"],
     )
@@ -155,28 +157,57 @@ def _load_jsonl(path: Path) -> list[dict]:
     return rows
 
 
-def _namespace(row: dict):
-    class Row:
-        pass
-
-    obj = Row()
-    for key, value in row.items():
-        if key == "evidence":
-            value = [_item(item) for item in value or []]
-        setattr(obj, key, value)
-    if not hasattr(obj, "evidence"):
-        obj.evidence = []
-    return obj
-
-
-def _item(body: dict):
-    class Item:
-        pass
-
-    item = Item()
-    for key, value in body.items():
-        setattr(item, key, value)
-    return item
+def _record(row: dict) -> Record:
+    evidence = []
+    for item in row.get("evidence") or []:
+        if not isinstance(item, dict):
+            continue
+        evidence.append(
+            Evidence(
+                url=item.get("url") or "",
+                retrieved_on=item.get("retrieved_on"),
+                quote=item.get("quote") or "",
+            )
+        )
+    return Record(
+        slug=row.get("slug"),
+        name=row.get("name"),
+        aliases=row.get("aliases"),
+        legal_form=row.get("legal_form"),
+        legal_status=row.get("legal_status"),
+        city_registered=row.get("city_registered"),
+        city_verified=row.get("city_verified"),
+        city_source=row.get("city_source"),
+        bundesland=row.get("bundesland"),
+        hq_country=row.get("hq_country"),
+        founded_on=row.get("founded_on"),
+        founded_on_basis=row.get("founded_on_basis"),
+        founded_source=row.get("founded_source"),
+        register=row.get("register"),
+        headcount=row.get("headcount"),
+        headcount_evidence_url=row.get("headcount_evidence_url"),
+        raising=row.get("raising"),
+        announced_equity_round=row.get("announced_equity_round"),
+        sectors=row.get("sectors"),
+        one_liner_en=row.get("one_liner_en"),
+        logo_path=row.get("logo_path"),
+        logo_source=row.get("logo_source"),
+        photo_path=row.get("photo_path"),
+        photo_source=row.get("photo_source"),
+        photo_checked=row.get("photo_checked"),
+        score=row.get("score"),
+        score_components=row.get("score_components"),
+        htgf_fit=row.get("htgf_fit"),
+        timing=row.get("timing"),
+        defensibility=row.get("defensibility"),
+        risk=row.get("risk"),
+        pos_asset_light=row.get("pos_asset_light"),
+        pos_moat=row.get("pos_moat"),
+        fazit=row.get("fazit"),
+        evidence=evidence,
+        memo=row.get("memo"),
+        domain=row.get("domain"),
+    )
 
 
 def _https_count(row: dict) -> int:
