@@ -8,7 +8,7 @@ This repository is a screening notebook. It is not a product, a fund CRM, or a s
 
 ## Question the set answers
 
-Which AI software companies, with a German HQ, were founded in the last 18 months, have not announced an equity round, and still have fewer than 10 people — and of those, which are worth a first call from this team?
+Which AI software companies, with a German HQ, were founded in the last 24 months, have not announced an equity round, and still have fewer than 10 people — and of those, which are worth a first call from this team?
 
 The target is formation, not announcement. A company that already has a press release for a round is out of the set, even if the round was small. A company that is quietly building, or that says it is raising but has not announced a close, stays in.
 
@@ -26,7 +26,7 @@ Drafting a YAML does call a model. That step is the author's, before commit. Rev
 
 - Public sources only. No paid APIs. No Apify. No Crunchbase, Dealroom, or PitchBook, including their free tiers and cached pages.
 - `score.py` drafts `data/analyst/{slug}.yml` from the row's evidence. The author corrects that file. Tests and the browser recompute and display the committed YAML only. The draft key stays in the author's environment and is not committed.
-- HQ in Germany only. Founded on or after **2025-06-09** and on or before **2026-12-09**. No announced equity round. Headcount evidenced and **at most 9**.
+- HQ in Germany only. Founded on or after **2024-12-09** and on or before **2026-12-09**. No announced equity round. Headcount evidenced and **at most 9**.
 - The memo is German. One English one-liner sits at the top. The browser chrome is German.
 - The repository is public. Evidence is a short quotation plus a URL, not a scraped archive of someone else's site.
 
@@ -68,7 +68,7 @@ Before any gate runs, a row is keyed twice: normalised name plus `city_registere
 | 2 | `insufficient_public_evidence` | No citable page that says what the company does |
 | 3 | `hq_not_germany` | HQ definition not met |
 | 4 | `founded_unknown` | No admissible `founded_on` |
-| 5 | `founded_too_early` | `founded_on` before 2025-06-09, or after the as-of date |
+| 5 | `founded_too_early` | `founded_on` before 2024-12-09, or after the as-of date |
 | 6 | `announced_round` | Announced equity round as defined above |
 | 7 | `headcount_unknown` | No admissible headcount |
 | 8 | `headcount_over_limit` | Headcount ≥ 10 |
@@ -358,7 +358,7 @@ Refresh commands live in `pipeline/pipeline/collect/`. One module per source: `s
 
 Tests, with no network:
 
-- Every gate, including the boundary dates 2025-06-09 and 2025-06-08, and headcount 9 and 10.
+- Every gate, including the boundary dates 2024-12-09 and 2024-12-08, and headcount 9 and 10.
 - The wrapper cap of 5 on defensibility, and the score sum.
 - Committed `screened.json` equals a fresh build.
 - Every rejection reason is in the allowed set. Screened slugs and rejected slugs do not overlap.

@@ -19,6 +19,22 @@ def test_impressum_parses_city_and_legal_form():
     assert parsed["directors"] == ["Ada Lovelace"]
 
 
+def test_hq_country_is_de_only_when_the_seat_is_verified(tmp_path: Path):
+    german = _pages("acus.example")
+    row = _enrich(tmp_path, german, domain="acus.example")[0]
+    assert row["city_verified"] is True
+    assert row["hq_country"] == "DE"
+
+    foreign_root = tmp_path / "foreign"
+    foreign = {
+        "https://acme.example/": (FIXTURES / "homepage.html").read_text(encoding="utf-8"),
+        "https://acme.example/impressum": (FIXTURES / "impressum-foreign.html").read_text(encoding="utf-8"),
+    }
+    row = _enrich(foreign_root, foreign, domain="acme.example", slug="acme")[0]
+    assert row["city_verified"] is False
+    assert row["hq_country"] is None
+
+
 def test_foreign_address_is_not_a_verified_german_seat(tmp_path: Path):
     _write_candidates(
         tmp_path,
@@ -32,6 +48,7 @@ def test_foreign_address_is_not_a_verified_german_seat(tmp_path: Path):
     row = _enrich(tmp_path, pages)[0]
     assert row["city_registered"] == "London"
     assert row["city_verified"] is False
+    assert row["hq_country"] is None
     assert row["legal_form"] == "Ltd"
     assert row["city_source"] == "https://acme.example/impressum"
 
@@ -49,6 +66,7 @@ def test_evidence_reaches_three_entries(tmp_path: Path):
     row = _enrich(tmp_path, pages)[0]
     assert row["city_registered"] == "Leipzig"
     assert row["city_verified"] is True
+    assert row["hq_country"] == "DE"
     assert row["city_source"] == "https://acus.example/impressum"
     assert row["legal_form"] == "GmbH"
     assert row["founded_on"] == "2026-03-03"

@@ -164,7 +164,7 @@ def test_headcount_10_raises():
 
 def test_founded_on_before_window_raises():
     with pytest.raises(ValueError):
-        validate_record(replace(valid_record(), founded_on="2025-06-08"))
+        validate_record(replace(valid_record(), founded_on="2024-12-08"))
 
 
 def test_wedge_component_rejected_as_team():

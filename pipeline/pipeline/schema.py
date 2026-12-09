@@ -7,7 +7,7 @@ from datetime import date, datetime
 from enum import StrEnum
 import re
 
-FOUNDED_MIN = date(2025, 6, 9)
+FOUNDED_MIN = date(2024, 12, 9)
 AS_OF = date(2026, 12, 9)
 _SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _GRADE_LETTERS = frozenset("ABCDE")
@@ -300,7 +300,7 @@ def validate_record(record: Record) -> None:
         raise ValueError("headcount above 9")
     founded = _as_date(record.founded_on)
     if founded < FOUNDED_MIN or founded > AS_OF:
-        raise ValueError("founded_on outside 2025-06-09..2026-12-09")
+        raise ValueError(f"founded_on outside {FOUNDED_MIN.isoformat()}..{AS_OF.isoformat()}")
 
 
 def _validate_grade(grade: Grade) -> None:
@@ -333,4 +333,4 @@ def _as_date(value: object) -> date:
         return value
     if isinstance(value, str):
         return date.fromisoformat(value)
-    raise ValueError("founded_on outside 2025-06-09..2026-12-09")
+    raise ValueError(f"founded_on outside {FOUNDED_MIN.isoformat()}..{AS_OF.isoformat()}")

@@ -88,7 +88,7 @@ def test_founded_unknown_fires_alone():
 
 
 def test_founded_too_early_fires_alone():
-    result = check(replace(clean(), founded_on=date(2025, 6, 8)))
+    result = check(replace(clean(), founded_on=date(2024, 12, 8)))
     assert result is not None
     assert result.reason == RejectReason.FOUNDED_TOO_EARLY
 
@@ -118,11 +118,11 @@ def test_out_of_sector_fires_alone():
 
 
 def test_window_start_passes():
-    assert check(replace(clean(), founded_on=date(2025, 6, 9))) is None
+    assert check(replace(clean(), founded_on=date(2024, 12, 9))) is None
 
 
 def test_day_before_window_fails():
-    result = check(replace(clean(), founded_on=date(2025, 6, 8)))
+    result = check(replace(clean(), founded_on=date(2024, 12, 8)))
     assert result is not None
     assert result.reason == RejectReason.FOUNDED_TOO_EARLY
 
@@ -158,7 +158,7 @@ def test_hq_wins_over_announced_round():
 
 
 def test_founded_too_early_wins_over_headcount():
-    result = check(replace(clean(), founded_on=date(2025, 6, 8), headcount=12))
+    result = check(replace(clean(), founded_on=date(2024, 12, 8), headcount=12))
     assert result is not None
     assert result.reason == RejectReason.FOUNDED_TOO_EARLY
 

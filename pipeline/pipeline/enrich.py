@@ -12,7 +12,7 @@ invented: a value that is not on the page stays null.
 ``one_liner_en`` is the first sentence of the homepage description when that
 sentence is at most 12 words, otherwise the first 12 words.
 After the homepage, the Wayback CDX API supplies ``founded_on`` from the
-earliest capture since 2015. A date before 2025-06-09 is kept.
+earliest capture since 2015. A date before 2024-12-09 is kept.
 ``sectors`` are keyword matches against that description only.
 ``announced_equity_round`` stays false unless a page says a round closed.
 Any funding mention, closed or not, is recorded as ``funding_hint_url``.
@@ -410,7 +410,7 @@ def cdx_url(domain: str) -> str:
 
 
 def parse_cdx(body: str) -> str | None:
-    """Return the first capture as ``YYYY-MM-DD``, including dates before 2025-06-09."""
+    """Return the first capture as ``YYYY-MM-DD``, including dates before 2024-12-09."""
     try:
         data = json.loads(body)
     except json.JSONDecodeError:
@@ -490,6 +490,12 @@ def _enrich_row(row: dict, getter, stamp: str) -> dict:
             raising = True
     city = legal.get("city")
     verified = legal.get("german")
+    if city and verified is True:
+        city_verified = True
+    elif city and verified is False:
+        city_verified = False
+    else:
+        city_verified = None
     evidence = _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people)
     if capture:
         evidence.append({"url": archive, "retrieved_on": stamp, "quote": capture})
@@ -498,9 +504,9 @@ def _enrich_row(row: dict, getter, stamp: str) -> dict:
     enriched.update(
         {
             "city_registered": city,
-            "city_verified": verified if city else None,
+            "city_verified": city_verified,
             "city_source": impressum_url if city else None,
-            "hq_country": "DE" if verified is True else None,
+            "hq_country": "DE" if city_verified is True else None,
             "legal_form": legal.get("legal_form"),
             "legal_status": "registered" if impressum and re.search(r"\bHR[AB]\b", _lines(impressum)[0]) else None,
             "managing_directors": legal.get("directors") or None,
@@ -527,6 +533,7 @@ def _blank(row: dict) -> dict:
             "city_registered": None,
             "city_verified": None,
             "city_source": None,
+            "hq_country": None,
             "legal_form": None,
             "founded_on": None,
             "founded_on_basis": None,
