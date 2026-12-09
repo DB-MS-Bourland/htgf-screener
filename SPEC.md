@@ -40,7 +40,7 @@ Out of scope, reason `out_of_sector`, with the explanation in `detail`: life sci
 
 **Venture.** One company or one pre-registration project. A founder's older personal GitHub account is not a venture.
 
-**German HQ.** The registered seat (Satzungssitz) is in Germany, or, if there is no registration yet, the company site or Impressum states a German operating address and the founders present it as the HQ. A German founder building a company seated elsewhere fails `hq_not_germany`. A letterbox seat with the team and product elsewhere fails the same gate.
+**German HQ.** The registered seat (Satzungssitz) is in Germany, or, if there is no registration yet, the company site or Impressum states a German operating address and the founders present it as the HQ. A missing `hq_country` fails `hq_unknown`. A country string other than `DE` fails `hq_not_germany`. A letterbox seat with the team and product elsewhere fails the same gate.
 
 **City.** `city_registered` is the city of that seat. Marketing copy ("born in Berlin", a sales office) is not the city. `city_verified` is true only when `city_source` shows the seat. An unverified city cannot ship a memo unless **Offene Fragen** contains a line that the seat is unverified. The build fails otherwise.
 
@@ -66,15 +66,16 @@ Before any gate runs, a row is keyed twice: normalised name plus `city_registere
 | --- | --- | --- |
 | 1 | `duplicate` | Same venture as a row already accepted or rejected in this run |
 | 2 | `insufficient_public_evidence` | No citable page that says what the company does |
-| 3 | `hq_not_germany` | HQ definition not met |
-| 4 | `founded_unknown` | No admissible `founded_on` |
-| 5 | `founded_too_early` | `founded_on` before 2024-12-09, or after the as-of date |
-| 6 | `announced_round` | Announced equity round as defined above |
-| 7 | `headcount_unknown` | No admissible headcount |
-| 8 | `headcount_over_limit` | Headcount ≥ 10 |
-| 9 | `out_of_sector` | Outside Digital Tech & AI software. `other_htgf_team` is not a code |
+| 3 | `hq_not_germany` | `hq_country` is a string other than `DE` |
+| 4 | `hq_unknown` | `hq_country` is missing |
+| 5 | `founded_unknown` | No admissible `founded_on` |
+| 6 | `founded_too_early` | `founded_on` before 2024-12-09, or after the as-of date |
+| 7 | `announced_round` | Announced equity round as defined above |
+| 8 | `headcount_unknown` | No admissible headcount |
+| 9 | `headcount_over_limit` | Headcount ≥ 10 |
+| 10 | `out_of_sector` | Outside Digital Tech & AI software. `other_htgf_team` is not a code |
 
-A row that passes all nine is in `data/screened.json`. Everything else that was considered is one line in `data/rejections.jsonl`: `slug`, `name`, `reason`, `detail`, `evidence_url`.
+A row that passes all ten is in `data/screened.json`. Everything else that was considered is one line in `data/rejections.jsonl`: `slug`, `name`, `reason`, `detail`, `evidence_url`.
 
 ## Sources
 

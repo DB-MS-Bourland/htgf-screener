@@ -63,6 +63,7 @@ class RejectReason(StrEnum):
     DUPLICATE = "duplicate"
     INSUFFICIENT_PUBLIC_EVIDENCE = "insufficient_public_evidence"
     HQ_NOT_GERMANY = "hq_not_germany"
+    HQ_UNKNOWN = "hq_unknown"
     FOUNDED_UNKNOWN = "founded_unknown"
     FOUNDED_TOO_EARLY = "founded_too_early"
     ANNOUNCED_ROUND = "announced_round"

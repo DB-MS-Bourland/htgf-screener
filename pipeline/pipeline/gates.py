@@ -27,13 +27,10 @@ def check(record: object) -> GateResult | None:
         return GateResult(RejectReason.INSUFFICIENT_PUBLIC_EVIDENCE, "; ".join(missing))
 
     country = getattr(record, "hq_country", None)
-    city_source = getattr(record, "city_source", None)
-    source_missing = not isinstance(city_source, str) or not city_source.strip()
-    if country != "DE" or (getattr(record, "city_verified", None) is False and source_missing):
-        return GateResult(
-            RejectReason.HQ_NOT_GERMANY,
-            f"hq_country={country!r}, city_verified={getattr(record, 'city_verified', None)!r}",
-        )
+    if country is None:
+        return GateResult(RejectReason.HQ_UNKNOWN, "hq_country is missing")
+    if country != "DE":
+        return GateResult(RejectReason.HQ_NOT_GERMANY, f"hq_country={country!r}")
 
     founded_on = getattr(record, "founded_on", None)
     founded_basis = getattr(record, "founded_on_basis", None)

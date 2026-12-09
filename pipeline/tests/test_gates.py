@@ -81,6 +81,15 @@ def test_hq_not_germany_fires_alone():
     assert result.reason == RejectReason.HQ_NOT_GERMANY
 
 
+def test_missing_country_is_hq_unknown_and_a_foreign_code_is_not_germany():
+    missing = check(replace(clean(), hq_country=None))
+    assert missing is not None
+    assert missing.reason == RejectReason.HQ_UNKNOWN
+    foreign = check(replace(clean(), hq_country="AT"))
+    assert foreign is not None
+    assert foreign.reason == RejectReason.HQ_NOT_GERMANY
+
+
 def test_founded_unknown_fires_alone():
     result = check(replace(clean(), founded_on=None))
     assert result is not None
