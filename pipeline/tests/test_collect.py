@@ -351,18 +351,34 @@ def test_linkedin_google_keeps_profiles_strips_suffix_and_falls_through(monkeypa
     assert all(row["source_channel"] == "linkedin_google" for row in parsed)
 
     calls: list[str] = []
+    rss = """
+    <rss><channel>
+      <item><title>Ada Lovelace | LinkedIn</title><link>https://www.linkedin.com/in/ada-lovelace</link><description>Builds models in Berlin.</description></item>
+      <item><title>Other | LinkedIn</title><link>https://example.com/not-linkedin</link><description>A normal web page.</description></item>
+      <item><title>Ada Lovelace | LinkedIn</title><link>https://www.linkedin.com/in/ada-lovelace?trk=public_profile</link><description>Duplicate profile.</description></item>
+      <item><title>Founding role | LinkedIn</title><link>https://de.linkedin.com/jobs/view/123</link><description>Berlin role.</description></item>
+    </channel></rss>
+    """
 
     def getter(url: str) -> str:
         calls.append(url)
-        if "duckduckgo" in url:
-            return "<html><body>bots use DuckDuckGo too. Please complete the following challenge.</body></html>"
-        if "bing.com" in url:
-            return page
+        if "mojeek.com" in url:
+            return "<html><body>No results.</body></html>"
+        if "bing.com" in url and "format=rss" in url:
+            return rss
         raise AssertionError(url)
 
     rows = linkedin_google.collect(100, fetch=getter, now=NOW)
-    assert calls[0].startswith("https://html.duckduckgo.com/html/?q=")
-    assert any("bing.com/search?q=" in url for url in calls)
-    assert not any("google.com" in url for url in calls)
+    assert calls[0].startswith("https://www.mojeek.com/search?q=")
+    assert any("bing.com/search?q=" in url and "format=rss" in url for url in calls)
     assert [row["name"] for row in rows] == ["Ada Lovelace", "Founding role"]
     assert len({row["source_url"] for row in rows}) == len(rows)
+
+
+def test_linkedin_manual_line_validates():
+    line = (FIXTURES.parent / "linkedin_google" / "manual.jsonl").read_text(encoding="utf-8").strip()
+    row = json.loads(line)
+    assert linkedin_google.validate_manual(row) == []
+    assert row["source_channel"] == "linkedin_manual"
+    assert row["slug_candidate"] is True
+    assert row["domain"] is None

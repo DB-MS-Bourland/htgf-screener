@@ -18,22 +18,25 @@ kept hits per query, and 100 per run. ``domain`` stays null.
 11. stealth startup Berlin KI
 12. "wir bauen" Agentic
 
-Engines, in order: DuckDuckGo's HTML endpoint
-(https://html.duckduckgo.com/html/?q=), then Bing, then Google. The
-first engine that returns a kept LinkedIn hit is used for every query
-in the run. A consent, challenge, or interstitial page is not a result
-page, so the next engine is tried.
+Automated engines are best-effort only, in this order: Mojeek
+(https://www.mojeek.com/search?q=), then Bing RSS
+(https://www.bing.com/search?q=&format=rss&count=30). The first one
+that returns a kept LinkedIn hit is used for the rest of the run. As
+of 2026-12-09 both return near-zero LinkedIn hits, so this source is
+manual by default.
 
-Checked 2026-12-09: DuckDuckGo HTML answered HTTP 202 with a bot
-challenge. Bing returned an HTML result list with no LinkedIn URL.
-Google answered with an interstitial ("Probleme beim Zugriff auf die
-Google Suche"). No engine returned a LinkedIn hit from this network.
+Manual rows use source_channel ``linkedin_manual`` and are one JSON
+object per line in ``data/candidates.jsonl``. ``domain`` is null and
+``slug_candidate`` is true: the slug is the person or company named in
+the post, not a confirmed company domain.
 """
 
 from __future__ import annotations
 
 import base64
+import json
 import logging
+import re
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, quote_plus, unquote, urlsplit, urlunsplit
 
@@ -44,6 +47,7 @@ from pipeline.collect import FetchError, fetch as default_fetch, new_row, slugif
 logger = logging.getLogger(__name__)
 
 SOURCE = "linkedin_google"
+MANUAL_SOURCE = "linkedin_manual"
 PER_QUERY = 8
 MAX_ROWS = 100
 QUERIES = (
@@ -61,9 +65,8 @@ QUERIES = (
     '"wir bauen" Agentic',
 )
 ENGINES = (
-    ("duckduckgo", "https://html.duckduckgo.com/html/?q={query}"),
-    ("bing", "https://www.bing.com/search?q={query}"),
-    ("google", "https://www.google.com/search?q={query}&num=10&hl=de"),
+    ("mojeek", "https://www.mojeek.com/search?q={query}"),
+    ("bing-rss", "https://www.bing.com/search?q={query}&format=rss&count=30"),
 )
 _PATHS = ("/in/", "/posts/", "/jobs/")
 
@@ -108,7 +111,7 @@ def parse_results(html: str, fetched_at: str) -> list[dict]:
     if _blocked(html):
         return []
     soup = BeautifulSoup(html, "html.parser")
-    found = _duckduckgo(soup) or _bing(soup) or _google(soup)
+    found = _bing_rss(html) or _mojeek(soup) or _bing(soup) or _duckduckgo(soup) or _google(soup)
     rows: list[dict] = []
     seen: set[str] = set()
     for href, title, snippet in found:
@@ -130,6 +133,76 @@ def parse_results(html: str, fetched_at: str) -> list[dict]:
             )
         )
     return rows
+
+
+def manual_row(name: str, source_url: str, description_raw: str, fetched_at: str) -> dict:
+    """One sparse manual line. ``slug_candidate`` marks an unconfirmed slug."""
+    cleaned = " ".join(name.split())
+    text = " ".join(description_raw.split())
+    return {
+        "slug": slugify(cleaned),
+        "name": cleaned,
+        "domain": None,
+        "source_channel": MANUAL_SOURCE,
+        "source_url": source_url.strip(),
+        "description_raw": text,
+        "fetched_at": fetched_at,
+        "slug_candidate": True,
+    }
+
+
+def validate_manual(row: dict) -> list[str]:
+    """Problems with a linkedin_manual line. An empty list means the line is valid."""
+    problems: list[str] = []
+    required = (
+        "slug",
+        "name",
+        "domain",
+        "source_channel",
+        "source_url",
+        "description_raw",
+        "fetched_at",
+        "slug_candidate",
+    )
+    for key in required:
+        if key not in row:
+            problems.append(f"missing {key}")
+    if problems:
+        return problems
+    name = row["name"] if isinstance(row["name"], str) else ""
+    if not name.strip():
+        problems.append("name")
+    elif row["slug"] != slugify(name):
+        problems.append("slug")
+    if row["domain"] is not None:
+        problems.append("domain")
+    if row["source_channel"] != MANUAL_SOURCE:
+        problems.append("source_channel")
+    if _linkedin(str(row["source_url"] or "")) is None:
+        problems.append("source_url")
+    description = row["description_raw"]
+    if not isinstance(description, str) or not description.strip() or description != " ".join(description.split()):
+        problems.append("description_raw")
+    fetched = row["fetched_at"]
+    if not isinstance(fetched, str) or "T" not in fetched:
+        problems.append("fetched_at")
+    if row["slug_candidate"] is not True:
+        problems.append("slug_candidate")
+    return problems
+
+
+def append_manual(rows: list[dict], path) -> None:
+    """Append validated manual rows, one JSON object per line."""
+    problems = [f"{index}: {problem}" for index, row in enumerate(rows) for problem in validate_manual(row)]
+    if problems:
+        raise ValueError("; ".join(problems))
+    from pathlib import Path
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("a", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def _pick_engine(getter, query: str) -> str | None:
@@ -154,6 +227,40 @@ def _search_url(engine: str, query: str) -> str:
         if name == engine:
             return template.format(query=encoded)
     raise KeyError(engine)
+
+
+def _mojeek(soup) -> list[tuple[str, str, str]]:
+    rows = []
+    for block in soup.select("ul.results-standard li"):
+        anchor = block.select_one("h2 a") or block.select_one("a")
+        if anchor is None or not anchor.get("href"):
+            continue
+        snippet = block.select_one("p")
+        rows.append((anchor["href"], anchor.get_text(" ", strip=True), snippet.get_text(" ", strip=True) if snippet else ""))
+    return rows
+
+
+_RSS_ITEM = re.compile(r"<item\b[^>]*>(.*?)</item>", re.IGNORECASE | re.DOTALL)
+_RSS_FIELD = re.compile(r"<(title|link|description)\b[^>]*>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+
+
+def _bing_rss(html: str) -> list[tuple[str, str, str]]:
+    """Read RSS items from the raw feed. An HTML parser treats link as empty."""
+    rows = []
+    for block in _RSS_ITEM.findall(html):
+        fields = {name.lower(): _rss_text(value) for name, value in _RSS_FIELD.findall(block)}
+        link = fields.get("link", "")
+        if not link:
+            continue
+        rows.append((link, fields.get("title", ""), fields.get("description", "")))
+    return rows
+
+
+def _rss_text(value: str) -> str:
+    text = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", value, flags=re.DOTALL).strip()
+    if text.startswith(("http://", "https://")):
+        return text
+    return BeautifulSoup(text, "html.parser").get_text(" ", strip=True)
 
 
 def _duckduckgo(soup) -> list[tuple[str, str, str]]:
