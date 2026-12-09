@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.collect import FetchError
-from pipeline.enrich import enrich, parse_impressum
+from pipeline.enrich import cdx_url, enrich, one_liner, parse_impressum
 
 FIXTURES = Path(__file__).parent / "fixtures" / "enrich"
 
@@ -66,6 +66,65 @@ def test_evidence_reaches_three_entries(tmp_path: Path):
         assert item["quote"]
 
 
+def test_wayback_capture_sets_founded_on(tmp_path: Path):
+    archive = cdx_url("acus.example")
+    pages = _pages("acus.example")
+    pages[archive] = '[["timestamp"],["20260315120000"]]'
+    row = _enrich(tmp_path, pages, domain="acus.example")[0]
+    assert row["founded_on"] == "2026-03-15"
+    assert row["founded_on_basis"] == "artifact"
+    assert row["founded_source"] == archive
+    assert any(item["url"] == archive and item["quote"] == "2026-03-15" for item in row["evidence"])
+
+
+def test_early_wayback_capture_is_still_written(tmp_path: Path):
+    archive = cdx_url("acus.example")
+    pages = _pages("acus.example")
+    pages[archive] = '[["timestamp"],["20180601030500"]]'
+    row = _enrich(tmp_path, pages, domain="acus.example")[0]
+    assert row["founded_on"] == "2018-06-01"
+    assert row["founded_on_basis"] == "artifact"
+    assert row["founded_source"] == archive
+
+
+def test_one_liner_keeps_a_short_sentence_and_whole_words():
+    assert one_liner("Labs ship faster. The rest of this description keeps going well past twelve words today.") == "Labs ship faster."
+    longer = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike"
+    assert one_liner(longer) == "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima"
+    assert one_liner("Supercalifragilistic") == "Supercalifragilistic"
+
+
+def test_sector_keywords_match_the_homepage_description(tmp_path: Path):
+    homepage = """
+    <html><head>
+      <meta name="description" content="Spatial AR for an LLM agent using RAG, quantum analog chips, legal work, fintech payments, and energy climate models." />
+    </head><body><p>Robot software is mentioned only outside the description, in this paragraph about the lab.</p></body></html>
+    """
+    pages = {
+        "https://acus.example/": homepage,
+        "https://acus.example/impressum": (FIXTURES / "impressum.html").read_text(encoding="utf-8"),
+    }
+    row = _enrich(tmp_path, pages, domain="acus.example")[0]
+    assert row["sectors"] == [
+        "applied-llm",
+        "infrastructure-ml",
+        "computer-vision",
+        "climate-software",
+        "fintech-ai",
+        "legal-ai",
+    ]
+    assert "robotics-software" not in row["sectors"]
+
+
+def test_short_evidence_gains_cdx_and_sitemap_urls(tmp_path: Path):
+    pages = {"https://thin.example/": (FIXTURES / "homepage.html").read_text(encoding="utf-8")}
+    row = _enrich(tmp_path, pages, domain="thin.example", slug="thin")[0]
+    urls = [item["url"] for item in row["evidence"]]
+    assert cdx_url("thin.example") in urls
+    assert "https://thin.example/sitemap.xml" in urls
+    assert len(row["evidence"]) >= 3
+
+
 def test_row_without_a_domain_is_skipped_and_counted(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     _write_candidates(
         tmp_path,
@@ -108,7 +167,18 @@ def _write_candidates(root: Path, rows: list[dict]) -> None:
     )
 
 
-def _enrich(root: Path, pages: dict[str, str]) -> list[dict]:
+def _pages(domain: str) -> dict[str, str]:
+    return {
+        f"https://{domain}/": (FIXTURES / "homepage.html").read_text(encoding="utf-8"),
+        f"https://{domain}/impressum": (FIXTURES / "impressum.html").read_text(encoding="utf-8"),
+        f"https://{domain}/team": (FIXTURES / "team.html").read_text(encoding="utf-8"),
+    }
+
+
+def _enrich(root: Path, pages: dict[str, str], *, domain: str = "acus.example", slug: str = "acus") -> list[dict]:
+    if not (root / "data" / "candidates.jsonl").exists():
+        _write_candidates(root, [{"slug": slug, "name": slug, "domain": domain}])
+
     def getter(url: str) -> str:
         if url in pages:
             return pages[url]

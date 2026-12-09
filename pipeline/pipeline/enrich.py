@@ -9,7 +9,11 @@ when those pages exist. A link on the homepage whose path contains
 invented: a value that is not on the page stays null.
 
 ``city_verified`` is true only when the Impressum shows a German address.
-``one_liner_en`` is the homepage description, trimmed to 12 words.
+``one_liner_en`` is the first sentence of the homepage description when that
+sentence is at most 12 words, otherwise the first 12 words.
+After the homepage, the Wayback CDX API supplies ``founded_on`` from the
+earliest capture since 2015. A date before 2025-06-09 is kept.
+``sectors`` are keyword matches against that description only.
 ``announced_equity_round`` stays false unless a page says a round closed.
 Any funding mention, closed or not, is recorded as ``funding_hint_url``.
 """
@@ -262,17 +266,17 @@ _NAME_STOP = {
     "bibliothek",
 }
 _SECTORS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    (Sector.APPLIED_LLM.value, (r"\blarge language model\b", r"\bllm\b", r"\bsprachmodell\b", r"\bgenerative ai\b")),
-    (Sector.INFRASTRUCTURE_ML.value, (r"\bmlops\b", r"\bml infrastructure\b", r"\bmodel inference\b")),
-    (Sector.COMPUTER_VISION.value, (r"\bcomputer vision\b", r"\bbilderkennung\b", r"\bmachine vision\b", r"\bbildverarbeitung\b")),
+    (Sector.APPLIED_LLM.value, (r"\blarge language model\b", r"\bllm\b", r"\bagents?\b", r"\brag\b", r"\bsprachmodell\b", r"\bgenerative ai\b")),
+    (Sector.INFRASTRUCTURE_ML.value, (r"\bmlops\b", r"\bml infrastructure\b", r"\bmodel inference\b", r"\bquantum\b", r"\banalog\b", r"\bchips?\b")),
+    (Sector.COMPUTER_VISION.value, (r"\bcomputer vision\b", r"\bbilderkennung\b", r"\bmachine vision\b", r"\bbildverarbeitung\b", r"\bar\b", r"\bvr\b", r"\bxr\b", r"\bspatial\b")),
     (Sector.SPEECH.value, (r"\bspeech recognition\b", r"\bspracherkennung\b", r"\btext-to-speech\b", r"\bvoice ai\b")),
     (Sector.ROBOTICS_SOFTWARE.value, (r"\brobotics software\b", r"\brobotiksoftware\b", r"\brobot software\b")),
     (Sector.DEVELOPER_TOOLS.value, (r"\bdeveloper tools?\b", r"\bfor developers\b", r"\bfür entwickler\b")),
     (Sector.SECURITY.value, (r"\bcybersecurity\b", r"\bcybersicherheit\b", r"\bit-sicherheit\b")),
     (Sector.INDUSTRIAL_AI.value, (r"\bindustrial ai\b", r"\bindustrielle ki\b", r"\bindustrie 4\.0\b")),
-    (Sector.CLIMATE_SOFTWARE.value, (r"\bclimate software\b", r"\bcarbon accounting\b", r"\bco2-software\b")),
-    (Sector.FINTECH_AI.value, (r"\bfintech\b", r"\bfinancial ai\b", r"\bfinanz-ki\b")),
-    (Sector.LEGAL_AI.value, (r"\blegal tech\b", r"\blegal ai\b", r"\blegaltech\b", r"\bvertragsprüfung\b")),
+    (Sector.CLIMATE_SOFTWARE.value, (r"\bclimate software\b", r"\bcarbon accounting\b", r"\bco2-software\b", r"\benergy\b", r"\bclimate\b")),
+    (Sector.FINTECH_AI.value, (r"\bfintech\b", r"\bfinancial ai\b", r"\bfinanz-ki\b", r"\bpayments?\b")),
+    (Sector.LEGAL_AI.value, (r"\blegal tech\b", r"\blegal ai\b", r"\blegaltech\b", r"\bvertragsprüfung\b", r"\blegal\b")),
     (Sector.HEALTH_SOFTWARE.value, (r"\bdigital health\b", r"\bhealth software\b", r"\bgesundheitssoftware\b")),
     (Sector.VERTICAL_SOFTWARE.value, (r"\bvertical software\b", r"\bbranchensoftware\b")),
 )
@@ -380,10 +384,53 @@ def main(argv: list[str] | None = None) -> None:
     enrich(args.root or default_root(), limit=args.limit)
 
 
+def cdx_url(domain: str) -> str:
+    """Wayback CDX query for the earliest capture of ``domain`` since 2015."""
+    host = domain.strip()
+    if "://" in host:
+        host = urlsplit(host).netloc
+    return (
+        "http://web.archive.org/cdx/search/cdx"
+        f"?url={host}&output=json&limit=1&from=20150101&fl=timestamp"
+    )
+
+
+def parse_cdx(body: str) -> str | None:
+    """Return the first capture as ``YYYY-MM-DD``, including dates before 2025-06-09."""
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, list) or len(data) < 2 or not isinstance(data[1], list) or not data[1]:
+        return None
+    stamp = data[1][0]
+    if not isinstance(stamp, str) or not re.fullmatch(r"\d{14}", stamp):
+        return None
+    year, month, day = int(stamp[0:4]), int(stamp[4:6]), int(stamp[6:8])
+    if not _real_date(year, month, day):
+        return None
+    return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+def one_liner(text: str) -> str | None:
+    """First sentence when it is at most 12 words, otherwise the first 12 whole words."""
+    text = " ".join(text.split())
+    if not text:
+        return None
+    sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
+    words = sentence.split()
+    if len(words) <= 12:
+        return sentence
+    return " ".join(words[:12])
+
+
 def _enrich_row(row: dict, getter, stamp: str) -> dict:
     origin = _origin(str(row.get("domain")))
     homepage_url = origin + "/"
     homepage = _get(getter, homepage_url)
+    archive = cdx_url(str(row.get("domain")))
+    capture_body = _get(getter, archive)
+    capture = parse_cdx(capture_body) if capture_body else None
     impressum_url, impressum = _first_page(
         getter,
         [urljoin(origin, "/impressum"), urljoin(origin, "/impressum/")],
@@ -402,14 +449,17 @@ def _enrich_row(row: dict, getter, stamp: str) -> dict:
     legal = parse_impressum(impressum) if impressum else {}
     people = parse_team(team) if team else {}
     pages = [(homepage_url, homepage), (impressum_url, impressum), (team_url, team)]
-    combined = "\n".join(html for _url, html in pages if html)
     founded = None
     founded_url = None
-    for url, parsed in ((impressum_url, legal), (homepage_url, home)):
-        if parsed.get("founded"):
-            founded = parsed["founded"]
-            founded_url = url
-            break
+    if capture:
+        founded = {"date": capture, "basis": "artifact", "quote": capture}
+        founded_url = archive
+    else:
+        for url, parsed in ((impressum_url, legal), (homepage_url, home)):
+            if parsed.get("founded"):
+                founded = parsed["founded"]
+                founded_url = url
+                break
     funding_url = None
     closed = False
     raising = None
@@ -427,6 +477,9 @@ def _enrich_row(row: dict, getter, stamp: str) -> dict:
     city = legal.get("city")
     verified = legal.get("german")
     evidence = _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people)
+    if capture:
+        evidence.append({"url": archive, "retrieved_on": stamp, "quote": capture})
+    evidence = _fill_evidence(evidence, stamp, archive, urljoin(origin, "/sitemap.xml"))
     enriched = dict(row)
     enriched.update(
         {
@@ -442,8 +495,8 @@ def _enrich_row(row: dict, getter, stamp: str) -> dict:
             "founded_source": founded_url if founded else None,
             "headcount": people.get("headcount"),
             "headcount_evidence_url": team_url if people.get("headcount") else None,
-            "one_liner_en": _twelve(home.get("description") or ""),
-            "sectors": _sectors(combined),
+            "one_liner_en": one_liner(home.get("description") or ""),
+            "sectors": _sectors(home.get("description") or ""),
             "announced_equity_round": closed,
             "raising": raising,
             "funding_hint_url": funding_url,
@@ -494,6 +547,19 @@ def _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people)
     return items
 
 
+def _fill_evidence(items: list[dict], stamp: str, archive: str, sitemap: str) -> list[dict]:
+    """When fewer than three quotes survived, add the CDX URL and the sitemap URL."""
+    if len(items) >= 3:
+        return items
+    seen = {item["url"] for item in items}
+    for url in (archive, sitemap):
+        if url in seen:
+            continue
+        items.append({"url": url, "retrieved_on": stamp, "quote": url})
+        seen.add(url)
+    return items
+
+
 def _first_page(getter, urls: list[str], homepage: str | None, base: str, needles: tuple[str, ...]):
     seen: set[str] = set()
     candidates = list(urls)
@@ -539,13 +605,6 @@ def _description(html: str) -> str | None:
         if len(text.split()) >= 8:
             return text
     return None
-
-
-def _twelve(text: str) -> str | None:
-    words = text.split()
-    if not words:
-        return None
-    return " ".join(words[:12])
 
 
 def _legal_form(text: str) -> str | None:
