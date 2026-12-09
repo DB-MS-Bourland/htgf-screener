@@ -189,13 +189,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--source", required=True)
     parser.add_argument("--limit", type=int, default=50)
     args = parser.parse_args(argv)
-    from pipeline.collect import accelerator, sprind, startupdetector, university
+    from pipeline.collect import accelerator, linkedin_google, sprind, startupdetector, university
 
     sources = {
         "startupdetector": startupdetector,
         "sprind": sprind,
         "university": university,
         "accelerator": accelerator,
+        "linkedin_google": linkedin_google,
     }
     module = sources.get(args.source)
     if module is None:

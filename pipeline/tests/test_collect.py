@@ -9,7 +9,7 @@ import pytest
 from urllib.parse import urlsplit
 
 from pipeline.collect import FetchError, require_citable, run, slugify
-from pipeline.collect import accelerator, sprind, startupdetector, university
+from pipeline.collect import accelerator, linkedin_google, sprind, startupdetector, university
 from pipeline.collect.startupdetector import parse_profile
 
 FIXTURES = Path(__file__).parent / "fixtures" / "startupdetector"
@@ -339,3 +339,30 @@ def test_source_url_is_a_page_and_never_an_endpoint(monkeypatch):
             continue
         url = json.loads(line).get("source_url") or ""
         assert not urlsplit(url).path.lower().endswith(".php")
+
+
+def test_linkedin_google_keeps_profiles_strips_suffix_and_falls_through(monkeypatch):
+    page = (FIXTURES.parent / "linkedin_google" / "results.html").read_text(encoding="utf-8")
+    parsed = linkedin_google.parse_results(page, NOW)
+    assert [(row["name"], row["source_url"], row["description_raw"], row["domain"]) for row in parsed] == [
+        ("Ada Lovelace", "https://www.linkedin.com/in/ada-lovelace", "Builds models in Berlin.", None),
+        ("Founding role", "https://de.linkedin.com/jobs/view/123", "Berlin role.", None),
+    ]
+    assert all(row["source_channel"] == "linkedin_google" for row in parsed)
+
+    calls: list[str] = []
+
+    def getter(url: str) -> str:
+        calls.append(url)
+        if "duckduckgo" in url:
+            return "<html><body>bots use DuckDuckGo too. Please complete the following challenge.</body></html>"
+        if "bing.com" in url:
+            return page
+        raise AssertionError(url)
+
+    rows = linkedin_google.collect(100, fetch=getter, now=NOW)
+    assert calls[0].startswith("https://html.duckduckgo.com/html/?q=")
+    assert any("bing.com/search?q=" in url for url in calls)
+    assert not any("google.com" in url for url in calls)
+    assert [row["name"] for row in rows] == ["Ada Lovelace", "Founding role"]
+    assert len({row["source_url"] for row in rows}) == len(rows)
