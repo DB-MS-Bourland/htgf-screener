@@ -238,7 +238,7 @@ The English one-liner is the first line of the file, before the masthead.
 
 ## Record shape
 
-`data/screened.json` is a JSON array sorted by `score` descending, then `slug` ascending.
+`data/screened.json` is a JSON array sorted by `score` descending, then `slug` ascending. Collected candidate rows live in `data/candidates.jsonl`, committed, one JSON object per line, the same shape as Record without the analyst fields. Candidates are what was considered; `data/rejections.jsonl` is what failed a gate.
 
 ```json
 {
@@ -365,7 +365,7 @@ Tests, with no network:
 
 ## Files
 
-Tool and documents, 38 files. The collector package is what pushed the tree past 28. The seven ventures add 21 more: seven analyst files, seven memos, seven sample copies. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one, and are not part of either count. `data/assets/` is not gitignored. `SPEC.md` is already here. `README.md` is replaced.
+Tool and documents, 40 files. The collector package is what pushed the tree past 28. The seven ventures add 21 more: seven analyst files, seven memos, seven sample copies. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one, and are not part of either count. `data/assets/` is not gitignored. `SPEC.md` is already here. `README.md` is replaced.
 
 ```
 README.md
@@ -373,6 +373,7 @@ LICENSE
 .gitignore
 eval.md
 context/coinvestors.yaml
+data/candidates.jsonl
 data/screened.json
 data/rejections.jsonl
 data/photo_review.md
@@ -395,6 +396,7 @@ pipeline/pipeline/collect/alumni.py
 pipeline/pipeline/collect/linkedin_google.py
 pipeline/tests/test_gates.py
 pipeline/tests/test_score.py
+pipeline/tests/test_build.py
 web/package.json
 web/tsconfig.json
 web/next.config.ts
