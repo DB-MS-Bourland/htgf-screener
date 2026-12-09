@@ -1,0 +1,64 @@
+slug: innogpt
+drafted_by: openai-gpt-54-mini
+drafted_on: '2026-12-09'
+reviewed: false
+reviewed_on: null
+team:
+  level: named
+  justification: Sechs Personen sind namentlich genannt, aber ohne Rollen, Track Record
+    oder Umsetzungsbelege.
+  evidence_url: https://innogpt.de/about
+wedge:
+  level: horizontal
+  justification: Eine Plattform mit 50+ Modellen und Governance ist eher horizontal
+    als ein enger Workflow.
+  evidence_url: https://innogpt.de/
+timing_score:
+  level: none
+  justification: kein spezifischer Takt
+  evidence_url: https://innogpt.de/
+distribution:
+  level: pull
+  justification: „Jetzt kostenlos testen“ deutet auf einen selbstservefähigen Pull-Kanal
+    hin.
+  evidence_url: https://innogpt.de/
+fit:
+  level: clear
+  justification: Passt direkt zu applied-llm und zu deutschem Enterprise-/Compliance-Bedarf.
+  evidence_url: https://innogpt.de/
+defensibility_score:
+  level: early
+  justification: Modell-Hub plus Governance ist nützlich, aber aus der Beschreibung
+    kein harter Lock-in erkennbar.
+  evidence_url: https://innogpt.de/
+  wrapper: true
+htgf_fit:
+  grade: B
+  anchor: DSGVO-konforme KI für Unternehmen
+  justification: Starker Fit zu europäischer Enterprise-KI mit Compliance-Fokus, auch
+    wenn die Differenzierung noch dünn wirkt.
+  evidence_url: https://innogpt.de/
+timing:
+  grade: B
+  anchor: DSGVO-konforme KI
+  justification: Datensouveränität, EU-Hosting und Governance treffen den aktuellen
+    Bedarf an Enterprise-KI gut.
+  evidence_url: https://innogpt.de/
+defensibility:
+  grade: D
+  anchor: 50+ Modelle
+  justification: Breite Modellplattform ist eher kopierbar als verteidigbar; ein dauerhafter
+    Schutzgraben ist nicht sichtbar.
+  evidence_url: https://innogpt.de/
+risk:
+  grade: C
+  anchor: 50+ Modelle & Governance
+  justification: Guter Trend, aber Austauschbarkeit und Konkurrenzdruck bleiben hoch.
+  evidence_url: https://innogpt.de/
+pos_asset_light: 0.95
+pos_moat: 0.22
+fazit: beobachten
+fazit_reason: Starkes Thema für EU-Enterprise-AI, aber aus der Beschreibung kein klarer
+  Moat und nur namentlich sichtbares Team.
+next_step: Teamhintergrund, konkrete Zielkunden, erste Piloten und die echte Differenzierung
+  gegenüber anderen KI-Plattformen prüfen.
