@@ -1,0 +1,63 @@
+slug: scmotif
+drafted_by: openai-gpt-54-mini
+drafted_on: '2026-12-09'
+reviewed: false
+reviewed_on: null
+team:
+  level: named
+  justification: Lovis Anderson ist als Founder genannt; mehr Teamtiefe ist nicht
+    belegt.
+  evidence_url: https://scmotif.com/about/
+wedge:
+  level: named_workflow
+  justification: Beschreibt einen klaren Workflow von Daten mappen über Modell bauen
+    bis zur Lösung mit Solver.
+  evidence_url: https://scmotif.com/
+timing_score:
+  level: none
+  justification: kein spezifischer Takt
+  evidence_url: https://scmotif.com/
+distribution:
+  level: none
+  justification: Keine Hinweise auf Vertriebskanal, Pull oder Go-to-Market.
+  evidence_url: https://scmotif.com/
+fit:
+  level: clear
+  justification: applied-llm passt direkt zu einem agentischen Daten-/Modellierungsworkflow.
+  evidence_url: https://scmotif.com/
+defensibility_score:
+  level: early
+  justification: Traceable, re-runnable wirkt produktnah und vertrauensstiftend, aber
+    noch ohne harten Lock-in.
+  evidence_url: https://scmotif.com/
+  wrapper: true
+htgf_fit:
+  grade: C
+  anchor: applied-llm mit realem Solver
+  justification: Technisch plausibel und B2B-nah, aber ohne Belege für Teamtiefe,
+    Marktgröße oder Distribution.
+  evidence_url: https://scmotif.com/
+timing:
+  grade: D
+  anchor: kein Clock-Signal
+  justification: Der Text zeigt einen aktuellen AI-Use-Case, aber keinen konkreten
+    Timing-Druck oder Anlass.
+  evidence_url: https://scmotif.com/
+defensibility:
+  grade: D
+  anchor: traceable, re-runnable
+  justification: Nachvollziehbarkeit ist positiv, ersetzt aber noch keinen Daten-
+    oder Wechselkosten-Moat.
+  evidence_url: https://scmotif.com/
+risk:
+  grade: D
+  anchor: Generischer AI-Workflow
+  justification: Hohe Umsetzungs- und Differenzierungsrisiken, weil GTM und harte
+    Moats nicht sichtbar sind.
+  evidence_url: https://scmotif.com/
+pos_asset_light: 0.9
+pos_moat: 0.2
+fazit: beobachten
+fazit_reason: Starker technischer Workflow im angewendeten LLM-Segment, aber ohne
+  Distribution, Traktion oder klaren Moat noch nicht callbar.
+next_step: Nach Team, konkretem Use-Case, Zielkunde und erster Distribution fragen.
