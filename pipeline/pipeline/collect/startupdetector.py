@@ -5,6 +5,9 @@ returns no company rows; the database itself sits behind a login. The RSS
 feed is blog posts, not companies. The public sitemap at
 /startup-sitemap.xml lists profile URLs that render a name and a description,
 and that sitemap is the fallback that works.
+
+Profile sitemap last modified 2022-02. The public surface is 13 curated
+profiles. Expect founded_too_early on all of them.
 """
 
 from __future__ import annotations
@@ -68,7 +71,7 @@ def parse_profile(html: str, source_url: str, fetched_at: str) -> dict | None:
     if heading is None or not heading.get_text(strip=True):
         return None
     name = " ".join(heading.get_text(" ", strip=True).split())
-    domain = _domain(soup)
+    domain = _domain(article)
     content = article.select_one(".entry-content") or article
     heading.decompose()
     for anchor in list(content.find_all("a")):
@@ -136,22 +139,30 @@ def _unique(urls: list[str]) -> list[str]:
     return ordered
 
 
-def _domain(soup: BeautifulSoup) -> str | None:
-    anchors = []
-    for anchor in soup.find_all("a", href=True):
-        href = anchor["href"].strip()
-        if not href.lower().startswith("http"):
-            continue
-        host = (urlsplit(href).hostname or "").lower()
-        if host.startswith("www."):
-            host = host[4:]
-        if not host or host in _IGNORE_HOSTS or any(host.endswith("." + ignored) for ignored in _IGNORE_HOSTS):
+def _domain(article: BeautifulSoup) -> str | None:
+    """Company site from the profile's own outbound link, or null."""
+    hosts: list[tuple[str, str]] = []
+    for anchor in article.find_all("a", href=True):
+        host = _host(anchor["href"])
+        if host is None:
             continue
         label = " ".join(anchor.get_text(" ", strip=True).split()).lower()
-        anchors.append((label, host))
-    for label, host in anchors:
+        hosts.append((label, host))
+    for label, host in hosts:
         if any(word in label for word in ("webseite", "website", "homepage")):
             return host
-    if anchors:
-        return anchors[0][1]
+    if hosts:
+        return hosts[0][1]
     return None
+
+
+def _host(href: str) -> str | None:
+    raw = href.strip()
+    if not raw.lower().startswith("http"):
+        return None
+    host = (urlsplit(raw).hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    if not host or host in _IGNORE_HOSTS or any(host.endswith("." + ignored) for ignored in _IGNORE_HOSTS):
+        return None
+    return host

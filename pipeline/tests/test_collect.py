@@ -69,6 +69,23 @@ def test_sparse_row_leaves_unfilled_fields_none():
             assert value is None
 
 
+def test_domain_strips_scheme_and_www_and_is_null_without_one():
+    linked = parse_profile(
+        _text("domain-www.html"),
+        "https://www.startupdetector.de/startup/example/",
+        NOW,
+    )
+    assert linked is not None
+    assert linked["domain"] == "example.com"
+    unlinked = parse_profile(
+        _text("domain-none.html"),
+        "https://www.startupdetector.de/startup/ohne-seite/",
+        NOW,
+    )
+    assert unlinked is not None
+    assert unlinked["domain"] is None
+
+
 def test_fetch_error_is_logged_and_skipped(caplog: pytest.LogCaptureFixture):
     with caplog.at_level(logging.WARNING):
         rows = startupdetector.collect(50, fetch=_fetch(), now=NOW)
