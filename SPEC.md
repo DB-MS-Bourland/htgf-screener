@@ -303,7 +303,7 @@ German labels for the sector keys, used by the browser: Angewandte Sprachmodelle
 
 ## Delivered set
 
-- **7** screened ventures, all passing every gate, in at least **4** Bundesländer, with at least **2** in `pre_registration` and at least **2** outside Berlin.
+- **7** screened ventures, all passing every gate, in at least **4** Bundesländer, with at least **2** in `pre_registration` and at most two in Berlin.
 - **15** rejections, including at least one each of `announced_round`, `founded_too_early`, `hq_not_germany`, `headcount_over_limit`, and `out_of_sector`.
 - A memo, a sample copy, and an analyst file for every screened venture, and at least three evidence URLs on each.
 - Scores that the test suite recomputes from the analyst files.
