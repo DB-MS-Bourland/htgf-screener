@@ -1,0 +1,67 @@
+slug: foresaight
+drafted_by: openai-gpt-54-mini
+drafted_on: '2026-12-09'
+reviewed: false
+reviewed_on: null
+team:
+  level: named
+  justification: Two named managing directors are listed, but there is no evidence
+    of a broader or shipped product team.
+  evidence_url: https://foresaight.ai/imprint
+wedge:
+  level: horizontal
+  justification: This is presented as a general AI engine for internal and external
+    data, not a single named workflow or full system of work.
+  evidence_url: https://foresaight.ai/
+timing_score:
+  level: none
+  justification: kein spezifischer Takt
+  evidence_url: https://foresaight.ai/
+distribution:
+  level: path
+  justification: The product is delivered as a subscription directly into existing
+    tools, which implies an integration-led route to market.
+  evidence_url: https://foresaight.ai/
+fit:
+  level: clear
+  justification: The concept is directly aligned with the applied-LLM sector.
+  evidence_url: https://foresaight.ai/
+defensibility_score:
+  level: early
+  justification: There is some integration friction from using customer data and existing
+    tools, but the pitch does not show proprietary data, network effects, or strong
+    switching costs.
+  evidence_url: https://foresaight.ai/
+  wrapper: true
+htgf_fit:
+  grade: B
+  anchor: applied-LLM subscription layer
+  justification: Strong applied-LLM fit because it embeds AI into existing tools and
+    combines internal with external data, but the moat is not yet proven.
+  evidence_url: https://foresaight.ai/
+timing:
+  grade: C
+  anchor: no explicit market clock
+  justification: The materials do not show a specific deadline, regulatory trigger,
+    or other forcing function for adoption.
+  evidence_url: https://foresaight.ai/
+defensibility:
+  grade: D
+  anchor: wrapper risk
+  justification: The pitch reads like an AI wrapper over customer data and existing
+    tools; defensibility appears to rely mainly on integration friction rather than
+    a hard moat.
+  evidence_url: https://foresaight.ai/
+risk:
+  grade: C
+  anchor: thin moat
+  justification: The main risk is commoditization because the evidence does not show
+    proprietary data, unique workflow ownership, or a durable distribution edge.
+  evidence_url: https://foresaight.ai/
+pos_asset_light: 0.92
+pos_moat: 0.23
+fazit: beobachten
+fazit_reason: Promising applied-LLM concept with embedded distribution, but the wedge
+  is broad and the moat is not proven.
+next_step: Check whether the company has proprietary data access, repeatable workflow
+  lock-in, or measurable customer pull beyond the wrapper layer.
