@@ -1,6 +1,8 @@
 """Build tests."""
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -119,7 +121,24 @@ def _prepare(root: Path, rows: list[dict], *, analyst: bool = True, memo: bool =
                 encoding="utf-8",
             )
         if memo:
-            (data / "memos" / f"{slug}.md").write_text("memo\n", encoding="utf-8")
+            payload = _memo_bytes()
+            (data / "memos" / f"{slug}.md").write_bytes(payload)
+            samples = root / "samples"
+            samples.mkdir(exist_ok=True)
+            (samples / f"{slug}.md").write_bytes(payload)
+
+
+def _memo_bytes() -> bytes:
+    name = "htgf_memo_fixture"
+    module = sys.modules.get(name)
+    if module is None:
+        path = Path(__file__).with_name("test_memo.py")
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec is not None and spec.loader is not None
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return module.valid_memo().encode("utf-8")
 
 
 def _screened(root: Path) -> list[dict]:

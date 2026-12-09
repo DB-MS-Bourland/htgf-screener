@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from pipeline.gates import check, dedupe_key
+from pipeline.memo import validate_memo
 from pipeline.schema import (
     Analyst,
     DefensibilityComponent,
@@ -31,7 +32,7 @@ def default_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def build(root: Path, *, check_only: bool = False) -> int:
+def build(root: Path, *, check_only: bool = False, allow_missing_samples: bool = False) -> int:
     data = root / "data"
     rows = _load_jsonl(data / "candidates.jsonl")
     screened: list[dict] = []
@@ -51,7 +52,12 @@ def build(root: Path, *, check_only: bool = False) -> int:
         if failure is not None:
             rejections.append(_rejection(row, str(failure.reason), failure.detail))
             continue
-        screened_row, error = _score_passer(data, row)
+        screened_row, error = _score_passer(
+            root,
+            row,
+            record,
+            allow_missing_samples=allow_missing_samples,
+        )
         if error:
             errors.append(error)
             continue
@@ -75,11 +81,25 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--root", type=Path, default=None)
+    parser.add_argument("--allow-missing-samples", action="store_true")
     args = parser.parse_args(argv)
-    sys.exit(build(args.root or default_root(), check_only=args.check))
+    sys.exit(
+        build(
+            args.root or default_root(),
+            check_only=args.check,
+            allow_missing_samples=args.allow_missing_samples,
+        )
+    )
 
 
-def _score_passer(data: Path, row: dict) -> tuple[dict | None, str | None]:
+def _score_passer(
+    root: Path,
+    row: dict,
+    record: Record,
+    *,
+    allow_missing_samples: bool,
+) -> tuple[dict | None, str | None]:
+    data = root / "data"
     slug = str(row.get("slug") or "")
     one_liner = row.get("one_liner_en")
     if not isinstance(one_liner, str) or not one_liner.strip():
@@ -98,6 +118,15 @@ def _score_passer(data: Path, row: dict) -> tuple[dict | None, str | None]:
     except (ValueError, KeyError, TypeError) as exc:
         return None, f"{slug}: {exc}"
     points, total = recompute(analyst)
+    problems = validate_memo(memo_path, record)
+    sample_path = root / "samples" / f"{slug}.md"
+    if not sample_path.is_file():
+        if not allow_missing_samples:
+            problems.append("missing sample")
+    elif sample_path.read_bytes() != memo_path.read_bytes():
+        problems.append("sample mismatch")
+    if problems:
+        return None, "\n".join(f"{slug}: {problem}" for problem in problems)
     scored = dict(row)
     scored["score"] = total
     scored["score_components"] = points
