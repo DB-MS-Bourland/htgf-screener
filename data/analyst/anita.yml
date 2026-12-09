@@ -1,0 +1,66 @@
+slug: anita
+drafted_by: openai-gpt-54-mini
+drafted_on: '2026-12-09'
+reviewed: false
+reviewed_on: null
+team:
+  level: named
+  justification: Two named co-founders are listed, including a CEO and CTO, but there
+    is no evidence of shipping history.
+  evidence_url: https://anita.legal/ueber-uns
+wedge:
+  level: named_workflow
+  justification: The wedge is legal research for lawyers and firms, i.e. a single
+    named workflow.
+  evidence_url: https://anita.legal/
+timing_score:
+  level: none
+  justification: kein spezifischer Takt
+  evidence_url: https://anita.legal/
+distribution:
+  level: none
+  justification: No distribution channel or acquisition path is evidenced beyond a
+    generic 'Jetzt testen' CTA.
+  evidence_url: https://anita.legal/
+fit:
+  level: plausible
+  justification: It solves a clear pain point in legal research, but there is no evidence
+    of traction or differentiation.
+  evidence_url: https://anita.legal/
+defensibility_score:
+  level: none
+  justification: This looks like a vertical AI application, but the evidence shows
+    no proprietary data, workflow lock-in, or other moat.
+  evidence_url: https://anita.legal/
+  wrapper: true
+htgf_fit:
+  grade: C
+  anchor: Berlin-based legal AI wedge
+  justification: A credible German B2B use case in an attractive vertical, but still
+    no traction, moat, or go-to-market evidence.
+  evidence_url: https://anita.legal/impressum
+timing:
+  grade: D
+  anchor: No clock signal
+  justification: The evidence shows a real need, but no explicit urgency, market window,
+    or timing catalyst.
+  evidence_url: https://anita.legal/
+defensibility:
+  grade: E
+  anchor: Wrapper-style legal AI
+  justification: No moat evidence beyond the app claim; this reads like a wrapper
+    without clear lock-in.
+  evidence_url: https://anita.legal/
+risk:
+  grade: D
+  anchor: Execution and moat risk
+  justification: Clear wedge, but no proof of adoption, distribution, or defensibility
+    yet.
+  evidence_url: https://anita.legal/
+pos_asset_light: 0.92
+pos_moat: 0.14
+fazit: beobachten
+fazit_reason: Interesting legal-research wedge, but the evidence shows no traction,
+  distribution, or moat yet.
+next_step: Verify whether any law firms are already using it and how the claimed 75%
+  time savings is measured.
