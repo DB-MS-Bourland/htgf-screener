@@ -20,6 +20,7 @@ from pipeline.schema import (
     FitComponent,
     Grade,
     Record,
+    RejectReason,
     TeamComponent,
     TimingComponent,
     WedgeComponent,
@@ -77,15 +78,50 @@ def build(root: Path, *, check_only: bool = False, allow_missing_samples: bool =
     return 0
 
 
+def funnel(root: Path) -> int:
+    """Count candidates through dedupe and every gate. Writes nothing."""
+    rows = _load_jsonl(root / "data" / "candidates.jsonl")
+    counts = {reason.value: 0 for reason in RejectReason}
+    seen: dict[str, str] = {}
+    passers = 0
+    for row in rows:
+        record = _record(row)
+        key = dedupe_key(record)
+        if key in seen:
+            counts[RejectReason.DUPLICATE.value] += 1
+            continue
+        seen[key] = str(row.get("slug") or "")
+        failure = check(record)
+        if failure is not None:
+            counts[str(failure.reason)] += 1
+            continue
+        passers += 1
+    _print_funnel(len(rows), len(seen), counts, passers)
+    return 0
+
+
+def _print_funnel(total: int, unique: int, counts: dict[str, int], passers: int) -> None:
+    lines: list[tuple[str, int]] = [("total rows", total), ("unique keys", unique)]
+    lines.extend((reason.value, counts[reason.value]) for reason in RejectReason)
+    lines.append(("passers", passers))
+    width = max(len(label) for label, _count in lines)
+    for label, count in lines:
+        print(f"{label:<{width}}  {count}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--funnel", action="store_true")
     parser.add_argument("--root", type=Path, default=None)
     parser.add_argument("--allow-missing-samples", action="store_true")
     args = parser.parse_args(argv)
+    root = args.root or default_root()
+    if args.funnel:
+        sys.exit(funnel(root))
     sys.exit(
         build(
-            args.root or default_root(),
+            root,
             check_only=args.check,
             allow_missing_samples=args.allow_missing_samples,
         )

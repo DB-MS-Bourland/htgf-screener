@@ -240,6 +240,34 @@ def test_sparse_row_rejects_unknown_fields_without_raising(tmp_path: Path):
     ]
 
 
+def test_funnel_counts_every_gate_and_writes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    _prepare(
+        tmp_path,
+        [
+            _candidate("acme-gmbh", "Acme GmbH"),
+            _candidate("acme-two", "  ACME   GmbH ", "leipzig"),
+            _candidate("foreign-gmbh", "Foreign GmbH", hq_country="AT"),
+        ],
+        analyst=False,
+        memo=False,
+    )
+    with pytest.raises(SystemExit) as caught:
+        main(["--funnel", "--root", str(tmp_path)])
+    assert caught.value.code == 0
+    assert not (tmp_path / "data" / "screened.json").exists()
+    assert not (tmp_path / "data" / "rejections.jsonl").exists()
+    table = capsys.readouterr().out
+    assert "total rows" in table
+    assert "unique keys" in table
+    lines = {line.split()[0]: int(line.split()[-1]) for line in table.splitlines() if line.strip()}
+    assert lines["total"] == 3
+    assert lines["unique"] == 2
+    assert lines["duplicate"] == 1
+    assert lines["hq_not_germany"] == 1
+    assert lines["passers"] == 1
+    assert lines["founded_too_early"] == 0
+
+
 def test_check_writes_nothing(tmp_path: Path):
     _prepare(tmp_path, [_candidate("acme-gmbh", "Acme GmbH")])
     with pytest.raises(SystemExit) as caught:
