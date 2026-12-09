@@ -9,7 +9,7 @@ import pytest
 from urllib.parse import urlsplit
 
 from pipeline.collect import FetchError, require_citable, run, slugify
-from pipeline.collect import accelerator, dehub, linkedin_google, sprind, startupdetector, university
+from pipeline.collect import accelerator, alumni, dehub, linkedin_google, sprind, startupdetector, university
 from pipeline.collect.startupdetector import parse_profile
 
 FIXTURES = Path(__file__).parent / "fixtures" / "startupdetector"
@@ -445,3 +445,41 @@ def test_dehub_limit_is_per_target_and_profiles_wait(monkeypatch):
         ("Percol", "percol.de", profile),
     ]
     assert rows[1]["description_raw"] == "Automatisiert Prozesse, ohne dass Daten die EU verlassen."
+
+
+def test_portfolio_alumni_extracts_name_and_domain_and_skips_a_dead_page(
+    monkeypatch, caplog: pytest.LogCaptureFixture
+):
+    portfolio = (FIXTURES.parent / "alumni" / "portfolio.html").read_text(encoding="utf-8")
+    acus = (FIXTURES.parent / "alumni" / "acus.html").read_text(encoding="utf-8")
+    nexwafe = (FIXTURES.parent / "alumni" / "nexwafe.html").read_text(encoding="utf-8")
+    calls: list[str] = []
+
+    def getter(url: str, data=None) -> str:
+        calls.append(url)
+        if data is not None:
+            return json.dumps({"html": "", "count": 0})
+        if url == alumni.PORTFOLIO:
+            return portfolio
+        if url.endswith("/acus/"):
+            return acus
+        if url.endswith("/nexwafe/"):
+            return nexwafe
+        raise AssertionError(url)
+
+    rows = alumni.collect(100, fetch=getter, now=NOW)
+    assert calls[0] == alumni.PORTFOLIO
+    assert [(row["name"], row["domain"], row["source_channel"]) for row in rows] == [
+        ("Acus Laboratories GmbH", "acuslabs.com", "portfolio_alumni"),
+        ("NexWafe GmbH", None, "portfolio_alumni"),
+    ]
+    assert rows[0]["source_url"] == "https://www.htgf.de/portfolio/htgffamily/acus/"
+    assert rows[0]["city_registered"] is None
+    assert not any(call.endswith(".php") for call in calls)
+
+    def dead(url: str, data=None) -> str:
+        raise FetchError(f"500 for {url}")
+
+    with caplog.at_level(logging.WARNING):
+        assert alumni.collect(100, fetch=dead, now=NOW) == []
+    assert any("500" in message for message in caplog.messages)
