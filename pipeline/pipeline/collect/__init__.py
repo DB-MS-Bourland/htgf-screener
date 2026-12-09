@@ -176,9 +176,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--source", required=True)
     parser.add_argument("--limit", type=int, default=50)
     args = parser.parse_args(argv)
-    from pipeline.collect import startupdetector
+    from pipeline.collect import sprind, startupdetector
 
-    sources = {"startupdetector": startupdetector}
+    sources = {"startupdetector": startupdetector, "sprind": sprind}
     module = sources.get(args.source)
     if module is None:
         raise SystemExit(f"unknown source {args.source}")

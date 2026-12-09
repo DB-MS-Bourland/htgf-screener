@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.collect import FetchError, run, slugify
-from pipeline.collect import startupdetector
+from pipeline.collect import sprind, startupdetector
 from pipeline.collect.startupdetector import parse_profile
 
 FIXTURES = Path(__file__).parent / "fixtures" / "startupdetector"
@@ -104,3 +104,29 @@ def test_duplicate_domains_collapse(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert [row["slug"] for row in lines] == ["mueller", "nordlicht"]
     assert [row["domain"] for row in lines] == ["mueller.example", "nordlicht.example"]
     assert capsys.readouterr().out.strip() == "startupdetector 2"
+
+
+def test_sprind_extracts_name_and_domain_and_stops_on_a_repeated_page(monkeypatch):
+    page1 = "https://example.test/projekte"
+    page2 = "https://example.test/projekte?page=2"
+    monkeypatch.setattr(sprind, "LISTINGS", (page1,))
+    calls: list[str] = []
+
+    def getter(url: str) -> str:
+        calls.append(url)
+        if url == page1:
+            return (FIXTURES.parent / "sprind" / "page1.html").read_text(encoding="utf-8")
+        if url == page2:
+            return (FIXTURES.parent / "sprind" / "page2.html").read_text(encoding="utf-8")
+        raise FetchError(f"500 for {url}")
+
+    rows = sprind.collect(100, fetch=getter, now=NOW)
+    assert calls == [page1, page2]
+    assert [(row["name"], row["domain"]) for row in rows] == [
+        ("CPTx", "cptx.bio"),
+        ("Verbund Alpha", None),
+        ("Beta Works", "beta.example"),
+    ]
+    assert rows[1]["description_raw"] == "Ein Konsortium ohne eigene Seite."
+    assert {row["source_channel"] for row in rows} == {"sprind"}
+    assert rows[1]["city_registered"] is None
