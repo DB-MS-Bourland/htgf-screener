@@ -286,17 +286,30 @@ def default_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def enrich(root: Path, *, limit: int, fetch=None, today: str | None = None) -> tuple[int, int]:
-    """Enrich up to ``limit`` rows that have a domain. Returns written and skipped counts."""
+def enrich(
+    root: Path,
+    *,
+    limit: int,
+    fetch=None,
+    today: str | None = None,
+    sources: list[str] | None = None,
+) -> tuple[int, int]:
+    """Enrich up to ``limit`` rows that have a domain. Returns written and skipped counts.
+
+    ``sources`` keeps rows whose ``source_channel`` is in that list. Omit it to read every row.
+    """
     getter = fetch or _fetch
     stamp = today or date.today().isoformat()
     rows = _load_jsonl(root / "data" / "candidates.jsonl")
+    selected = set(sources) if sources else None
     written: list[dict] = []
     skipped = 0
     stop = limit if limit > 0 else 0
     for row in rows:
         if len(written) >= stop:
             break
+        if selected is not None and row.get("source_channel") not in selected:
+            continue
         domain = row.get("domain")
         if not isinstance(domain, str) or not domain.strip():
             skipped += 1
@@ -379,9 +392,10 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=25)
+    parser.add_argument("--source", action="append", dest="sources", default=None)
     parser.add_argument("--root", type=Path, default=None)
     args = parser.parse_args(argv)
-    enrich(args.root or default_root(), limit=args.limit)
+    enrich(args.root or default_root(), limit=args.limit, sources=args.sources)
 
 
 def cdx_url(domain: str) -> str:

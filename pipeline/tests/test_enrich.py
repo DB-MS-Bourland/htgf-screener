@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from pipeline.collect import FetchError
-from pipeline.enrich import cdx_url, enrich, one_liner, parse_impressum
+from pipeline.enrich import cdx_url, enrich, main, one_liner, parse_impressum
 
 FIXTURES = Path(__file__).parent / "fixtures" / "enrich"
 
@@ -123,6 +123,64 @@ def test_short_evidence_gains_cdx_and_sitemap_urls(tmp_path: Path):
     assert cdx_url("thin.example") in urls
     assert "https://thin.example/sitemap.xml" in urls
     assert len(row["evidence"]) >= 3
+
+
+def test_source_filter_keeps_named_channels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _write_candidates(
+        tmp_path,
+        [
+            {"slug": "sprind-co", "name": "Sprind", "domain": "sprind.example", "source_channel": "sprind"},
+            {"slug": "hub", "name": "Hub", "domain": "hub.example", "source_channel": "dehub"},
+            {"slug": "no-domain", "name": "No Domain", "domain": None, "source_channel": "accelerator"},
+            {"slug": "accel", "name": "Accel", "domain": "accel.example", "source_channel": "accelerator"},
+        ],
+    )
+    pages = {}
+    for domain in ("hub.example", "accel.example"):
+        pages.update(_pages(domain))
+
+    def getter(url: str) -> str:
+        if "sprind.example" in url:
+            raise AssertionError(url)
+        if url in pages:
+            return pages[url]
+        raise FetchError(f"404 for {url}")
+
+    written, skipped = enrich(
+        tmp_path,
+        limit=10,
+        fetch=getter,
+        today="2026-12-09",
+        sources=["accelerator", "dehub"],
+    )
+    assert written == 2
+    assert skipped == 1
+    saved = [
+        json.loads(line)
+        for line in (tmp_path / "data" / "enriched.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert [row["slug"] for row in saved] == ["hub", "accel"]
+
+    (tmp_path / "data" / "candidates.jsonl").write_text(
+        "".join(
+            json.dumps(row) + "\n"
+            for row in (
+                {"slug": "sprind-co", "name": "Sprind", "domain": "sprind.example", "source_channel": "sprind"},
+                {"slug": "no-domain", "name": "No Domain", "domain": None, "source_channel": "accelerator"},
+                {"slug": "manual", "name": "Manual", "domain": None, "source_channel": "linkedin_manual"},
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    def refuse(url: str) -> str:
+        raise AssertionError(url)
+
+    monkeypatch.setattr("pipeline.enrich._fetch", refuse)
+    main(["--source", "linkedin_manual", "--source", "accelerator", "--root", str(tmp_path), "--limit", "10"])
+    output = (tmp_path / "data" / "enriched.jsonl").read_text(encoding="utf-8")
+    assert output == ""
 
 
 def test_row_without_a_domain_is_skipped_and_counted(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

@@ -33,9 +33,15 @@ def default_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def build(root: Path, *, check_only: bool = False, allow_missing_samples: bool = False) -> int:
+def build(
+    root: Path,
+    *,
+    check_only: bool = False,
+    allow_missing_samples: bool = False,
+    source: str = "data/candidates.jsonl",
+) -> int:
     data = root / "data"
-    rows = _load_jsonl(data / "candidates.jsonl")
+    rows = _load_jsonl(_input_path(root, source))
     screened: list[dict] = []
     rejections: list[dict] = []
     seen: dict[str, str] = {}
@@ -78,9 +84,9 @@ def build(root: Path, *, check_only: bool = False, allow_missing_samples: bool =
     return 0
 
 
-def funnel(root: Path) -> int:
+def funnel(root: Path, source: str = "data/candidates.jsonl") -> int:
     """Count candidates through dedupe and every gate. Writes nothing."""
-    rows = _load_jsonl(root / "data" / "candidates.jsonl")
+    rows = _load_jsonl(_input_path(root, source))
     counts = {reason.value: 0 for reason in RejectReason}
     seen: dict[str, str] = {}
     passers = 0
@@ -113,19 +119,28 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--funnel", action="store_true")
+    parser.add_argument("--input", default="data/candidates.jsonl")
     parser.add_argument("--root", type=Path, default=None)
     parser.add_argument("--allow-missing-samples", action="store_true")
     args = parser.parse_args(argv)
     root = args.root or default_root()
     if args.funnel:
-        sys.exit(funnel(root))
+        sys.exit(funnel(root, args.input))
     sys.exit(
         build(
             root,
             check_only=args.check,
             allow_missing_samples=args.allow_missing_samples,
+            source=args.input,
         )
     )
+
+
+def _input_path(root: Path, source: str) -> Path:
+    path = Path(source)
+    if path.is_absolute():
+        return path
+    return root / path
 
 
 def _score_passer(

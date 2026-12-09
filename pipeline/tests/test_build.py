@@ -268,6 +268,33 @@ def test_funnel_counts_every_gate_and_writes_nothing(tmp_path: Path, capsys: pyt
     assert lines["founded_too_early"] == 0
 
 
+def test_input_flag_reads_enriched_for_build_and_funnel(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    _prepare(
+        tmp_path,
+        [_candidate("from-candidates", "From Candidates GmbH")],
+        analyst=False,
+        memo=False,
+    )
+    enriched = _candidate("from-enriched", "From Enriched GmbH", hq_country="AT")
+    (tmp_path / "data" / "enriched.jsonl").write_text(json.dumps(enriched) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as caught:
+        main(["--funnel", "--input", "data/enriched.jsonl", "--root", str(tmp_path)])
+    assert caught.value.code == 0
+    lines = {
+        line.split()[0]: int(line.split()[-1])
+        for line in capsys.readouterr().out.splitlines()
+        if line.strip()
+    }
+    assert lines["total"] == 1
+    assert lines["hq_not_germany"] == 1
+    assert lines["passers"] == 0
+    with pytest.raises(SystemExit) as caught:
+        main(["--input", "data/enriched.jsonl", "--root", str(tmp_path)])
+    assert caught.value.code == 0
+    assert [row["slug"] for row in _rejections(tmp_path)] == ["from-enriched"]
+    assert _screened(tmp_path) == []
+
+
 def test_check_writes_nothing(tmp_path: Path):
     _prepare(tmp_path, [_candidate("acme-gmbh", "Acme GmbH")])
     with pytest.raises(SystemExit) as caught:
