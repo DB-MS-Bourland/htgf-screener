@@ -106,8 +106,12 @@ def test_maximal_analyst_sums_to_100():
 
 
 def test_minimal_analyst_sums_to_25():
-    _components, total = recompute(_analyst())
-    assert total == 25
+    for wrapper in (False, True):
+        components, total = recompute(
+            _analyst(defensibility_score="none", wrapper=wrapper)
+        )
+        assert components["defensibility_score"] == 5
+        assert total == 25
 
 
 def test_recompute_is_deterministic():
