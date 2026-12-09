@@ -198,3 +198,37 @@ def test_university_limit_is_per_target_and_second_pages_wait(monkeypatch):
     monkeypatch.setattr(university, "MAX_ROWS", 1)
     calls.clear()
     assert [row["name"] for row in university.collect(5, fetch=getter, now=NOW)] == ["Alpha GmbH"]
+
+
+def test_university_sitemap_skips_news_and_press_pages(monkeypatch):
+    sitemap = "https://ellis.eu/sitemap.xml"
+    news = "https://ellis.eu/news/launch"
+    press = "https://ellis.eu/press/note"
+    page = "https://ellis.eu/research/sites/unit-berlin"
+    other = "https://example.test/b"
+    monkeypatch.setattr(university, "TARGETS", {"ellis": sitemap, "b": other})
+    xml = (
+        '<?xml version="1.0"?><urlset>'
+        f"<url><loc>{news}</loc></url>"
+        f"<url><loc>{page}</loc></url>"
+        f"<url><loc>{press}</loc></url>"
+        "</urlset>"
+    )
+    calls: list[str] = []
+
+    def getter(url: str) -> str:
+        calls.append(url)
+        if url == sitemap:
+            return xml
+        if url == other:
+            return '<a href="https://beta.example">Beta GmbH</a>'
+        if url == page:
+            return '<a href="https://www.unit-berlin.example/">Unit Berlin GmbH</a>'
+        raise AssertionError(url)
+
+    rows = university.collect(10, fetch=getter, now=NOW)
+    assert calls == [sitemap, other, page]
+    assert [(row["name"], row["domain"]) for row in rows] == [
+        ("Beta GmbH", "beta.example"),
+        ("Unit Berlin GmbH", "unit-berlin.example"),
+    ]

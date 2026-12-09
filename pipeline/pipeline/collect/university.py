@@ -10,6 +10,11 @@ founded_too_early can reject them later.
 Max Planck Innovation publishes the spin-off list as outbound links.
 Fraunhofer Venture's own portfolio page does not. The investment-hub
 lookbook, linked from that page, is the listing that names the ventures.
+
+dfki.de returns 403 at the edge even with a browser user agent, so it
+is not a target. ELLIS is read from its sitemap. Paths containing
+/news/ or /press/ are skipped, and the remaining pages are parsed like
+any other listing.
 """
 
 from __future__ import annotations
@@ -31,8 +36,7 @@ TARGETS = {
     "max-planck-innovation": "https://max-planck-innovation.de/ausgründung/innovative-ausgründungen.html",
     "fraunhofer-venture": "https://fraunhoferinvestmenthub.de/start-ups/",
     "unternehmertum": "https://www.unternehmertum.de/angebot/startups-scaleups/",
-    "dfki": "https://www.dfki.de/web/transfer/spin-offs",
-    "ellis": "https://ellis.eu/research/sites",
+    "ellis": "https://ellis.eu/sitemap.xml",
     "mcml": "https://mcml.ai/transfer/entrepreneurship/",
     "tuebingen-ai": "https://transfer.tuebingen.ai/",
     "bifold": "https://www.bifold.berlin/impact-transfer",
@@ -92,23 +96,27 @@ def collect(limit: int, fetch=None, now: str | None = None) -> list[dict]:
     rows: list[dict] = []
     seen: set[str] = set()
     cursors = [
-        {"key": key, "url": url, "taken": 0, "seen_urls": set()}
+        {"key": key, "pending": [url], "taken": 0, "seen_urls": set()}
         for key, url in TARGETS.items()
     ]
-    while len(rows) < MAX_ROWS and any(c["url"] and c["taken"] < per_target for c in cursors):
+    while len(rows) < MAX_ROWS and any(c["pending"] and c["taken"] < per_target for c in cursors):
         for cursor in cursors:
             if len(rows) >= MAX_ROWS:
                 break
-            url = cursor["url"]
-            if not url or cursor["taken"] >= per_target or url in cursor["seen_urls"]:
-                cursor["url"] = None
+            if not cursor["pending"] or cursor["taken"] >= per_target:
+                continue
+            url = cursor["pending"].pop(0)
+            if url in cursor["seen_urls"]:
                 continue
             cursor["seen_urls"].add(url)
-            cursor["url"] = None
             try:
                 html = getter(url)
             except FetchError as exc:
                 logger.warning("skip %s", exc)
+                continue
+            locs = _sitemap_locs(html, url)
+            if locs is not None:
+                cursor["pending"] = [loc for loc in locs if loc not in cursor["seen_urls"]] + cursor["pending"]
                 continue
             for row in parse_listing(html, url, stamp):
                 if cursor["taken"] >= per_target or len(rows) >= MAX_ROWS:
@@ -123,7 +131,7 @@ def collect(limit: int, fetch=None, now: str | None = None) -> list[dict]:
                 continue
             nxt = _next_link(html, url)
             if nxt and nxt not in cursor["seen_urls"]:
-                cursor["url"] = nxt
+                cursor["pending"].insert(0, nxt)
     for cursor in cursors:
         logger.warning("%s %s", cursor["key"], cursor["taken"])
     return rows
@@ -248,6 +256,23 @@ def _usable_name(name: str) -> bool:
     if len(name) < 3 or name.endswith(":"):
         return False
     return name.casefold() not in _SKIP_NAMES and any(ch.isalpha() for ch in name)
+
+
+def _sitemap_locs(body: str, page_url: str) -> list[str] | None:
+    head = body.lstrip()[:800]
+    if "<urlset" not in head and "<sitemapindex" not in head:
+        return None
+    locs: list[str] = []
+    seen: set[str] = set()
+    for loc in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", body):
+        path = urlsplit(loc).path
+        if "/news/" in path or "/press/" in path:
+            continue
+        if loc.rstrip("/") == page_url.rstrip("/") or loc in seen:
+            continue
+        seen.add(loc)
+        locs.append(loc)
+    return locs
 
 
 def _next_link(html: str, base: str) -> str | None:

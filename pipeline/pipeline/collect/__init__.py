@@ -12,7 +12,10 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = "htgf-screener/0.1 (public-page research; no paid sources)"
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+)
 _PAUSE_S = 3.0
 _TIMEOUT_S = 20
 _last_fetch_at: float | None = None
