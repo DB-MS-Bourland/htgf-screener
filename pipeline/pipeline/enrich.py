@@ -5,12 +5,13 @@ to ``data/enriched.jsonl``. A row with no domain is skipped and counted.
 
 For each domain the homepage is fetched, then ``/impressum`` and ``/team``
 when those pages exist. A link on the homepage whose path contains
-``impressum`` or ``imprint`` is accepted as the Impressum. Nothing is
-invented: a value that is not on the page stays null.
+``impressum`` or ``imprint`` is accepted as the Impressum. When no team
+page names anyone, the headcount is the Impressum managing directors and
+the evidence quote says so. Nothing is invented: a value that is not on
+the page stays null.
 
 ``city_verified`` is true only when the Impressum shows a German address.
-``one_liner_en`` is the first sentence of the homepage description when that
-sentence is at most 12 words, otherwise the first 12 words.
+``one_liner_en`` is the full first sentence of the homepage description.
 After the homepage, the Wayback CDX API supplies ``founded_on`` from the
 earliest capture since 2015. A date before 2024-12-09 is kept.
 ``sectors`` are keyword matches against that description only.
@@ -427,15 +428,11 @@ def parse_cdx(body: str) -> str | None:
 
 
 def one_liner(text: str) -> str | None:
-    """First sentence when it is at most 12 words, otherwise the first 12 whole words."""
+    """The full first sentence, not a truncated fragment."""
     text = " ".join(text.split())
     if not text:
         return None
-    sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
-    words = sentence.split()
-    if len(words) <= 12:
-        return sentence
-    return " ".join(words[:12])
+    return re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
 
 
 def _enrich_row(row: dict, getter, stamp: str) -> dict:
@@ -496,7 +493,7 @@ def _enrich_row(row: dict, getter, stamp: str) -> dict:
         city_verified = False
     else:
         city_verified = None
-    evidence = _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people)
+    evidence = _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people, team)
     if capture:
         evidence.append({"url": archive, "retrieved_on": stamp, "quote": capture})
     evidence = _fill_evidence(evidence, stamp, archive, urljoin(origin, "/sitemap.xml"))
@@ -513,8 +510,8 @@ def _enrich_row(row: dict, getter, stamp: str) -> dict:
             "founded_on": founded["date"] if founded else None,
             "founded_on_basis": founded["basis"] if founded else None,
             "founded_source": founded_url if founded else None,
-            "headcount": people.get("headcount"),
-            "headcount_evidence_url": team_url if people.get("headcount") else None,
+            "headcount": _headcount(people, legal, team),
+            "headcount_evidence_url": _headcount_url(people, legal, team, team_url, impressum_url),
             "one_liner_en": one_liner(home.get("description") or ""),
             "sectors": _sectors(home.get("description") or ""),
             "announced_equity_round": closed,
@@ -548,7 +545,7 @@ def _blank(row: dict) -> dict:
     return enriched
 
 
-def _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people) -> list[dict]:
+def _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people, team) -> list[dict]:
     items: list[dict] = []
 
     def add(url: str | None, quote: str | None) -> None:
@@ -563,9 +560,29 @@ def _evidence(stamp, homepage_url, home, impressum_url, legal, team_url, people)
     if directors:
         add(impressum_url, ", ".join(directors))
     add(team_url, people.get("quote"))
+    if not people.get("headcount") and directors and not team:
+        add(impressum_url, "Impressum managing directors, no team page: " + ", ".join(directors))
     if home.get("founded"):
         add(homepage_url, home["founded"].get("quote"))
     return items
+
+
+def _headcount(people: dict, legal: dict, team: str | None) -> int | None:
+    if people.get("headcount"):
+        return people["headcount"]
+    directors = legal.get("directors") or []
+    if directors and not team:
+        return len(directors)
+    return None
+
+
+def _headcount_url(people: dict, legal: dict, team: str | None, team_url: str | None, impressum_url: str | None) -> str | None:
+    if people.get("headcount"):
+        return team_url
+    directors = legal.get("directors") or []
+    if directors and not team:
+        return impressum_url
+    return None
 
 
 def _fill_evidence(items: list[dict], stamp: str, archive: str, sitemap: str) -> list[dict]:

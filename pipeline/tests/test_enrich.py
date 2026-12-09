@@ -72,8 +72,7 @@ def test_evidence_reaches_three_entries(tmp_path: Path):
     assert row["founded_on"] == "2026-03-03"
     assert row["founded_on_basis"] == "artifact"
     assert row["headcount"] == 2
-    assert row["one_liner_en"] == "Acus baut Software, die Labornotizen in nachvollziehbare Versuchsberichte für Forschungsteams übersetzt und"
-    assert len(row["one_liner_en"].split()) == 12
+    assert row["one_liner_en"] == "Acus baut Software, die Labornotizen in nachvollziehbare Versuchsberichte für Forschungsteams übersetzt und ablegt."
     assert row["announced_equity_round"] is False
     assert row["funding_hint_url"] is None
     assert row["sectors"] == []
@@ -105,11 +104,25 @@ def test_early_wayback_capture_is_still_written(tmp_path: Path):
     assert row["founded_source"] == archive
 
 
-def test_one_liner_keeps_a_short_sentence_and_whole_words():
+def test_one_liner_keeps_the_full_first_sentence():
     assert one_liner("Labs ship faster. The rest of this description keeps going well past twelve words today.") == "Labs ship faster."
     longer = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike"
-    assert one_liner(longer) == "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima"
+    assert one_liner(longer) == longer
     assert one_liner("Supercalifragilistic") == "Supercalifragilistic"
+
+
+def test_impressum_directors_count_when_there_is_no_team_page(tmp_path: Path):
+    pages = {
+        "https://acus.example/": (FIXTURES / "homepage.html").read_text(encoding="utf-8"),
+        "https://acus.example/impressum": (FIXTURES / "impressum.html").read_text(encoding="utf-8"),
+    }
+    row = _enrich(tmp_path, pages, domain="acus.example")[0]
+    assert row["headcount"] == 1
+    assert row["headcount_evidence_url"] == "https://acus.example/impressum"
+    assert any(
+        item["url"].endswith("/impressum") and "no team page" in item["quote"] and "Ada Lovelace" in item["quote"]
+        for item in row["evidence"]
+    )
 
 
 def test_sector_keywords_match_the_homepage_description(tmp_path: Path):
