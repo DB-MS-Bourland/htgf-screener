@@ -1,0 +1,1 @@
+"""HTGF alumni collector."""

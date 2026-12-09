@@ -1,0 +1,1 @@
+"""University spin-off collector."""
