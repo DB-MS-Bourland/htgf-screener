@@ -334,7 +334,9 @@ def _enriched_row(root: Path, slug: str) -> dict:
 def _complete_openai(payload: dict, model: str) -> str:
     from openai import OpenAI
 
-    response = OpenAI().chat.completions.create(
+    response = OpenAI(
+        base_url=os.environ.get("OPENAI_BASE_URL", "https://api.venice.ai/api/v1"),
+    ).chat.completions.create(
         model=model,
         temperature=0,
         response_format={
