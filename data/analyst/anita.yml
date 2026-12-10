@@ -1,17 +1,17 @@
 slug: anita
 drafted_by: openai-gpt-54-mini
-drafted_on: '2026-12-09'
+drafted_on: '2026-12-10'
 reviewed: false
 reviewed_on: null
 team:
   level: named
-  justification: Two named co-founders are listed, including a CEO and CTO, but there
-    is no evidence of shipping history.
+  justification: Gründerteam mit namentlich benanntem CEO und CTO, aber keine Hinweise
+    auf bereits bewiesene Umsetzung.
   evidence_url: https://anita.legal/ueber-uns
 wedge:
   level: named_workflow
-  justification: The wedge is legal research for lawyers and firms, i.e. a single
-    named workflow.
+  justification: Die Lösung zielt auf den klar benannten Workflow der Rechtsrecherche
+    für Anwälte und Kanzleien.
   evidence_url: https://anita.legal/
 timing_score:
   level: none
@@ -19,48 +19,48 @@ timing_score:
   evidence_url: https://anita.legal/
 distribution:
   level: none
-  justification: No distribution channel or acquisition path is evidenced beyond a
-    generic 'Jetzt testen' CTA.
+  justification: Kein belastbarer Hinweis auf einen konkreten Vertriebskanal oder
+    Pull-Signal.
   evidence_url: https://anita.legal/
 fit:
-  level: plausible
-  justification: It solves a clear pain point in legal research, but there is no evidence
-    of traction or differentiation.
+  level: clear
+  justification: Legal-AI trifft einen präzisen, wiederkehrenden Workflow mit klarer
+    Zielgruppe und hohem Schmerz.
   evidence_url: https://anita.legal/
 defensibility_score:
-  level: none
-  justification: This looks like a vertical AI application, but the evidence shows
-    no proprietary data, workflow lock-in, or other moat.
+  level: early
+  justification: Der Nutzen ist klar, aber aus der Formulierung ergeben sich noch
+    keine harten Schutzgräben; wirkt zunächst wie ein frühes LLM-Produkt.
   evidence_url: https://anita.legal/
   wrapper: true
 htgf_fit:
-  grade: C
-  anchor: Berlin-based legal AI wedge
-  justification: A credible German B2B use case in an attractive vertical, but still
-    no traction, moat, or go-to-market evidence.
-  evidence_url: https://anita.legal/impressum
+  grade: B
+  anchor: Rechtsrecherche für Anwälte & Kanzleien
+  justification: Klares B2B-Problem in einem kaufkräftigen Segment, aber ohne Beleg
+    für Traction oder Differenzierung.
+  evidence_url: https://anita.legal/
 timing:
-  grade: D
-  anchor: No clock signal
-  justification: The evidence shows a real need, but no explicit urgency, market window,
-    or timing catalyst.
+  grade: C
+  anchor: KI im juristischen Workflow
+  justification: Der Markt ist grundsätzlich offen für Legal-AI, aber es fehlt ein
+    harter Zeitdruck oder ein explizites Fenster.
   evidence_url: https://anita.legal/
 defensibility:
-  grade: E
-  anchor: Wrapper-style legal AI
-  justification: No moat evidence beyond the app claim; this reads like a wrapper
-    without clear lock-in.
+  grade: D
+  anchor: Halluzinationsfreie KI-App
+  justification: Der Claim klingt austauschbar; ohne Daten-, Integrations- oder Distributionseffekt
+    bleibt die Verteidigbarkeit schwach.
   evidence_url: https://anita.legal/
 risk:
-  grade: D
-  anchor: Execution and moat risk
-  justification: Clear wedge, but no proof of adoption, distribution, or defensibility
-    yet.
+  grade: C
+  anchor: 75% zeitraubender Rechtsrecherche
+  justification: Das Problem ist plausibel, aber die Evidenz für Produktvorsprung,
+    Vertrieb und Validierung ist noch dünn.
   evidence_url: https://anita.legal/
-pos_asset_light: 0.92
-pos_moat: 0.14
+pos_asset_light: 0.9
+pos_moat: 0.2
 fazit: beobachten
-fazit_reason: Interesting legal-research wedge, but the evidence shows no traction,
-  distribution, or moat yet.
-next_step: Verify whether any law firms are already using it and how the claimed 75%
-  time savings is measured.
+fazit_reason: Starker, klarer Legal-AI-Use-Case mit namentlichem Gründerteam, aber
+  noch zu wenig Evidenz für Pull, Moat und Umsetzung.
+next_step: Nachweise zu ersten Pilotkunden, wiederholbarer Zeitersparnis und einem
+  spezifischen Go-to-Market für Kanzleien anfordern.
