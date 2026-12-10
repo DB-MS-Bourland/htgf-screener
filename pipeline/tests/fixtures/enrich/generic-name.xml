@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <item>
+      <title>Labs opens a Berlin office</title>
+      <link>https://news.example/labs-office</link>
+      <description>Labs opens a Berlin office this spring.</description>
+    </item>
+  </channel>
+</rss>

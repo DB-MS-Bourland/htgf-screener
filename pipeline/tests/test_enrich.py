@@ -6,7 +6,18 @@ from pathlib import Path
 import pytest
 
 from pipeline.collect import FetchError
-from pipeline.enrich import cdx_url, enrich, main, one_liner, parse_impressum
+from pipeline.enrich import (
+    cdx_url,
+    enrich,
+    hn_search_url,
+    is_round_hit,
+    main,
+    news_rss_url,
+    one_liner,
+    parse_hn,
+    parse_impressum,
+    parse_news_rss,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "enrich"
 
@@ -245,6 +256,103 @@ def test_row_without_a_domain_is_skipped_and_counted(tmp_path: Path, capsys: pyt
         if line.strip()
     ]
     assert [row["slug"] for row in saved] == ["acus"]
+
+
+def test_round_headline_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    body = (FIXTURES / "round-headline.xml").read_text(encoding="utf-8")
+    parsed = parse_news_rss(body)
+    assert parsed[0]["title"] == "Northwind announces a pre-seed financing round"
+    assert is_round_hit("Northwind", parsed[0]["text"]) is True
+    assert is_round_hit("Northwind", "Northwind announces a pre-seed") is True
+    assert is_round_hit("Northwind", "Northwind announces financing") is True
+    assert is_round_hit("Northwind", "Northwind announces a round") is True
+    assert is_round_hit("Northwind", "Northwind announces a seed") is True
+    assert is_round_hit("Northwind", parsed[1]["text"]) is False
+    before = _round_company(tmp_path, "northwind", "Northwind")
+    seen = _install_round_fetch(
+        monkeypatch,
+        "Northwind",
+        hn='{"hits": []}',
+        news=body,
+    )
+    main(["--rounds", "northwind", "--root", str(tmp_path)])
+    main(["--rounds", "northwind", "--root", str(tmp_path)])
+    assert seen == [hn_search_url("Northwind"), news_rss_url("Northwind")] * 2
+    assert (tmp_path / "data" / "candidates.jsonl").read_text(encoding="utf-8") == before
+    assert not (tmp_path / "data" / "enriched.jsonl").exists()
+    saved = _round_lines(tmp_path)
+    assert len(saved) == 1
+    assert saved[0]["slug"] == "northwind"
+    assert saved[0]["announced_equity_round"] is True
+    assert saved[0]["url"] == "https://news.example/northwind-round"
+    assert saved[0]["title"] == "Northwind announces a pre-seed financing round"
+
+
+def test_unrelated_headline_does_not_match(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    body = (FIXTURES / "unrelated-headline.json").read_text(encoding="utf-8")
+    parsed = parse_hn(body)
+    assert parsed[0]["title"] == "Northwind ships a lab notebook"
+    assert is_round_hit("Northwind", parsed[0]["text"]) is False
+    _round_company(tmp_path, "northwind", "Northwind")
+    seen = _install_round_fetch(
+        monkeypatch,
+        "Northwind",
+        hn=body,
+        news='<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>',
+    )
+    main(["--rounds", "northwind", "--root", str(tmp_path)])
+    assert seen == [hn_search_url("Northwind"), news_rss_url("Northwind")]
+    assert _round_lines(tmp_path) == []
+
+
+def test_generic_name_with_no_round_does_not_match(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    body = (FIXTURES / "generic-name.xml").read_text(encoding="utf-8")
+    parsed = parse_news_rss(body)
+    assert parsed[0]["title"] == "Labs opens a Berlin office"
+    assert is_round_hit("Labs", parsed[0]["text"]) is False
+    _round_company(tmp_path, "labs", "Labs")
+    seen = _install_round_fetch(
+        monkeypatch,
+        "Labs",
+        hn='{"hits": []}',
+        news=body,
+    )
+    main(["--rounds", "labs", "--root", str(tmp_path)])
+    assert seen == [hn_search_url("Labs"), news_rss_url("Labs")]
+    assert _round_lines(tmp_path) == []
+
+
+def _install_round_fetch(monkeypatch: pytest.MonkeyPatch, name: str, *, hn: str, news: str) -> list[str]:
+    bodies = {hn_search_url(name): hn, news_rss_url(name): news}
+    seen: list[str] = []
+
+    def fake(url: str) -> str:
+        seen.append(url)
+        if url not in bodies:
+            raise AssertionError(url)
+        return bodies[url]
+
+    def offline(*_args, **_kwargs):
+        raise AssertionError("network")
+
+    monkeypatch.setattr("pipeline.enrich._fetch", fake)
+    monkeypatch.setattr("pipeline.enrich.requests.get", offline)
+    return seen
+
+
+def _round_company(root: Path, slug: str, name: str) -> str:
+    _write_candidates(
+        root,
+        [{"slug": slug, "name": name, "domain": f"{slug}.example", "announced_equity_round": False}],
+    )
+    return (root / "data" / "candidates.jsonl").read_text(encoding="utf-8")
+
+
+def _round_lines(root: Path) -> list[dict]:
+    path = root / "data" / "round_hits.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _write_candidates(root: Path, rows: list[dict]) -> None:

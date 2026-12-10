@@ -17,6 +17,13 @@ earliest capture since 2015. A date before 2024-12-09 is kept.
 ``sectors`` are keyword matches against that description only.
 ``announced_equity_round`` stays false unless a page says a round closed.
 Any funding mention, closed or not, is recorded as ``funding_hint_url``.
+
+``python -m pipeline.enrich --rounds SLUG`` queries Hacker News Algolia and
+Google News RSS for the company name. A result that mentions the name and a
+round, seed, pre-seed, or financing is written to ``data/round_hits.jsonl``
+with ``announced_equity_round`` true and the matching URL. The company row
+is not updated. Generic names false-positive often enough that the file is
+for review.
 """
 
 from __future__ import annotations
@@ -26,9 +33,10 @@ import json
 import logging
 import re
 import time
+import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote_plus, urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
@@ -157,6 +165,7 @@ _FUNDING_HINT = re.compile(
     r"\b(seed-runde|seed round|pre-seed|series\s+[a-d]|finanzierungsrunde|venture capital|wandeldarlehen)\b",
     re.I,
 )
+_ROUND_TERMS = re.compile(r"\b(?:pre-seed|preseed|seed|rounds?|financing)\b", re.I)
 _SKIP_NAMES = {
     "team",
     "press",
@@ -395,8 +404,148 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--limit", type=int, default=25)
     parser.add_argument("--source", action="append", dest="sources", default=None)
     parser.add_argument("--root", type=Path, default=None)
+    parser.add_argument("--rounds", metavar="SLUG", default=None)
     args = parser.parse_args(argv)
-    enrich(args.root or default_root(), limit=args.limit, sources=args.sources)
+    root = args.root or default_root()
+    if args.rounds:
+        try:
+            hits = check_rounds(root, args.rounds)
+        except LookupError as exc:
+            raise SystemExit(str(exc)) from exc
+        print(f"round hits {len(hits)}")
+        return
+    enrich(root, limit=args.limit, sources=args.sources)
+
+
+def hn_search_url(name: str) -> str:
+    """Algolia search for the company name. Public, no key."""
+    return "https://hn.algolia.com/api/v1/search?query=" + quote_plus(name)
+
+
+def news_rss_url(name: str) -> str:
+    """Google News RSS search for the company name."""
+    return "https://news.google.com/rss/search?q=" + quote_plus(name)
+
+
+def is_round_hit(name: str, text: str) -> bool:
+    """True when ``text`` mentions ``name`` and a round, seed, pre-seed, or financing."""
+    phrase = " ".join(name.split())
+    if not phrase or not text:
+        return False
+    named = re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text, re.I) is not None
+    return named and _ROUND_TERMS.search(text) is not None
+
+
+def parse_hn(body: str) -> list[dict]:
+    """Titles and URLs from an Algolia search body."""
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        return []
+    hits = data.get("hits") if isinstance(data, dict) else None
+    if not isinstance(hits, list):
+        return []
+    found: list[dict] = []
+    for hit in hits:
+        if not isinstance(hit, dict):
+            continue
+        title = hit.get("title") or hit.get("story_title") or ""
+        url = hit.get("url") or hit.get("story_url") or ""
+        extra = hit.get("story_text") or hit.get("comment_text") or ""
+        if not isinstance(title, str):
+            title = ""
+        if not isinstance(url, str):
+            url = ""
+        if not isinstance(extra, str):
+            extra = ""
+        title = " ".join(title.split())
+        url = url.strip()
+        if not url:
+            continue
+        text = " ".join(part for part in (title, " ".join(extra.split())) if part)
+        found.append({"title": title or text[:240], "url": url, "text": text})
+    return found
+
+
+def parse_news_rss(body: str) -> list[dict]:
+    """Titles and URLs from a Google News RSS body."""
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError:
+        return []
+    found: list[dict] = []
+    for item in root.findall(".//item"):
+        title = " ".join((item.findtext("title") or "").split())
+        link = item.find("link")
+        url = ""
+        if link is not None:
+            url = (link.text or link.get("href") or "").strip()
+        description = _plain(item.findtext("description") or "")
+        if not url:
+            continue
+        text = " ".join(part for part in (title, description) if part)
+        found.append({"title": title or text[:240], "url": url, "text": text})
+    return found
+
+
+def check_rounds(root: Path, slug: str, fetch=None) -> list[dict]:
+    """Query both feeds and write matches to ``data/round_hits.jsonl``.
+
+    The company row is left as it is. Generic names match too often to set
+    ``announced_equity_round`` from a headline.
+    """
+    getter = fetch or _fetch
+    row = _company_row(root, slug)
+    name = " ".join(str(row.get("name") or "").split())
+    if not name:
+        raise LookupError(f"no name for {slug}")
+    results: list[dict] = []
+    hn_body = _get(getter, hn_search_url(name))
+    if hn_body:
+        results.extend(parse_hn(hn_body))
+    news_body = _get(getter, news_rss_url(name))
+    if news_body:
+        results.extend(parse_news_rss(news_body))
+    hits: list[dict] = []
+    seen: set[str] = set()
+    for item in results:
+        if item["url"] in seen or not is_round_hit(name, item["text"]):
+            continue
+        seen.add(item["url"])
+        hits.append(
+            {
+                "slug": slug,
+                "name": name,
+                "announced_equity_round": True,
+                "url": item["url"],
+                "title": item["title"],
+            }
+        )
+    _write_round_hits(root, slug, hits)
+    return hits
+
+
+def _company_row(root: Path, slug: str) -> dict:
+    for filename in ("enriched.jsonl", "candidates.jsonl"):
+        for row in _load_jsonl(root / "data" / filename):
+            if row.get("slug") == slug:
+                return row
+    raise LookupError(f"no row for {slug}")
+
+
+def _write_round_hits(root: Path, slug: str, hits: list[dict]) -> None:
+    path = root / "data" / "round_hits.jsonl"
+    kept = [old for old in _load_jsonl(path) if old.get("slug") != slug]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = kept + hits
+    path.write_text(
+        "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in lines),
+        encoding="utf-8",
+    )
+
+
+def _plain(html: str) -> str:
+    return " ".join(BeautifulSoup(html, "html.parser").get_text(" ", strip=True).split())
 
 
 def cdx_url(domain: str) -> str:

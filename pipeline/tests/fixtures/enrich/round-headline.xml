@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <item>
+      <title>Northwind announces a pre-seed financing round</title>
+      <link>https://news.example/northwind-round</link>
+      <description>Northwind announces a pre-seed financing round.</description>
+    </item>
+    <item>
+      <title>Other Co announces a seed round</title>
+      <link>https://news.example/other-round</link>
+      <description>Other Co announces a seed round.</description>
+    </item>
+  </channel>
+</rss>

@@ -79,9 +79,7 @@ A row that passes all ten is in `data/screened.json`. Everything else that was c
 
 ## Sources
 
-Positive sources are formation signals. Press excludes announced rounds and corroborates a fact. It is not how the set is discovered.
-
-GitHub and Hugging Face stay in the funnel. They are not the funnel. Both bias the set toward founders who publish code or models. `eval.md` and the README say so.
+Positive sources are formation signals. Press is checked for announced rounds and corroborates a fact. It is not how the set is discovered.
 
 Tier 1 is public pages only. Counts are the committed `data/candidates.jsonl` (338 rows).
 
@@ -99,15 +97,13 @@ Also used:
 
 | Source | Role | Access |
 | --- | --- | --- |
-| GitHub REST search | Venture orgs and repos inside the window; technical trail of named founders | Public API. A token is optional and only for a refresh |
-| Hugging Face Hub | Orgs and models that are the venture's own | Public read, no key |
+| Wayback CDX | Earliest capture of the company site since 2015. `enrich.py` writes that date as `founded_on`. Wayback CDX replaced the register route. | Public API, no key |
 | Company site and Impressum | Seat, legal form, managing directors, product, team count, logo, team photo | Public page, short quote, URL |
-| Handelsregister notice | Registration date and court when a public notice can be cited | Cite the notice. No bulk dump, no paid register API |
-| Hacker News Algolia, and public RSS from Deutsche Startups, t3n, EU-Startups, TechCrunch | Exclusion of announced rounds | Public, no key |
+| Hacker News Algolia and Google News RSS | `python -m pipeline.enrich --rounds SLUG` writes hits to `data/round_hits.jsonl`. A hit names the company and mentions a round, seed, pre-seed, or financing. `announced_equity_round` on the company row is not set. | Public, no key |
 
 Not used, on purpose: Crunchbase, Dealroom, PitchBook, Apollo, the LinkedIn API, the X API, OpenRegister, North Data's API, Apify, and any other paid or login-gated database.
 
-The Tier 1 outcome is the first table. GitHub, Hugging Face, the Handelsregister notice, and the press feeds have no collector and no rows in `data/candidates.jsonl`. The company site is what `enrich.py` reads, not a separate collector. The README does not carry a source catalog yet. There is no `data/sources.json`.
+The Tier 1 outcome is the first table. Wayback CDX replaced the register route. The company site is what `enrich.py` reads, not a separate collector. Round hits go to `data/round_hits.jsonl` and add no rows to `data/candidates.jsonl`. The README does not carry a source catalog yet. There is no `data/sources.json`.
 
 Each screened row carries at least three `https` URLs. The committed evidence stores the URL, the retrieval date, and a short quotation. Raw response bodies are not committed. `data/raw/` is gitignored.
 
@@ -359,6 +355,8 @@ Each slug is two commits, in this order, and nothing else rewrites them: `analys
 
 `python -m pipeline.enrich --source CHANNEL --limit N` writes `data/enriched.jsonl`. `--source` is repeatable and keeps rows with that `source_channel`. Omit it to read every row. `--limit` defaults to 25. A row with no domain is skipped. `--root` overrides the repository root, as it does on `build` and `score`.
 
+`python -m pipeline.enrich --rounds SLUG` reads that slug from `data/enriched.jsonl`, then from `data/candidates.jsonl`. It queries `https://hn.algolia.com/api/v1/search?query=` plus the company name, and `https://news.google.com/rss/search?q=` plus the company name. A result that mentions the name and a round, seed, pre-seed, or financing is one line in `data/round_hits.jsonl`, with `announced_equity_round` true and the matching URL. The company row is not changed. Generic names false-positive, so the file is for review.
+
 `python -m pipeline.score --draft SLUG` writes one analyst file. `--force` overwrites it.
 
 `python -m pipeline.build` reads `--input` (default `data/candidates.jsonl`), rejects a file `schema.py` does not accept, dedupes with `dedupe_key`, applies gates, scores, checks memo budgets, markers, the unverified-city line, and the sample copies, and writes `data/screened.json` and `data/rejections.jsonl`. `--check` does that work and writes nothing. `--funnel` prints counts and writes nothing. `--funnel-rows` prints the slugs under each reason and writes nothing. `--allow-missing-samples` lets a passing row through when `samples/{slug}.md` is absent. A sample that exists and differs from the memo still fails. The command exits non-zero if a screened row is missing a memo, three evidence URLs, or the English one-liner, or if any analyst file lacks `reviewed: true`. It does not call a model and does not use the network. `memo.py` has no command-line flags. The sample switch lives on `build`.
@@ -374,7 +372,7 @@ Tests, with no network:
 
 ## Files
 
-75 tracked files. The block names 49 of them. The `pipeline/tests/fixtures/` line is the other 26. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one. There are none yet. `data/assets/` is not gitignored. The three ventures add nine files once they are cited: three analyst files, three memos, three sample copies. Those nine are not in the tree.
+79 tracked files. The block names 50 of them. The `pipeline/tests/fixtures/` line is the other 29. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one. There are none yet. `data/assets/` is not gitignored. The three ventures add nine files once they are cited: three analyst files, three memos, three sample copies. Those nine are not in the tree.
 
 ```
 README.md
@@ -389,6 +387,7 @@ data/screened.json
 data/rejections.jsonl
 data/photo_review.md
 samples/SELECTION.md
+scripts/md2pdf.py
 pipeline/pyproject.toml
 pipeline/pipeline/__init__.py
 pipeline/pipeline/schema.py
@@ -470,6 +469,6 @@ A reviewer who clones the public repo can:
 2. Run the pipeline tests with no network and no key, and see the committed scores match `score.py`.
 3. Open the German browser, query a name or the English one-liner, and open that memo.
 4. See a memo within 850 words, with markers on the factual claims, the four grades, a bottom-up market with the arithmetic, kill criteria, the AI-Act flag, co-investors taken from the YAML, and a Fazit of `call`, `kein_call`, or `beobachten`.
-5. Read `eval.md` and the method page and see the as-of pin, the sources that were not used, the GitHub and Hugging Face bias, and that LinkedIn dorks are not reproducible. The grade tally is labelled anecdotal.
+5. Read `eval.md` and the method page and see the as-of pin, the sources that were not used, and that LinkedIn dorks are not reproducible. The grade tally is labelled anecdotal.
 6. Open the history of any screened slug and see `analyst: <slug> draft` against `analyst: <slug> reviewed`, with no squash hiding the diff.
 7. The app renders on a 390px viewport.
