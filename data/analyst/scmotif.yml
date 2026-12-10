@@ -1,17 +1,17 @@
 slug: scmotif
 drafted_by: openai-gpt-54-mini
-drafted_on: '2026-12-09'
+drafted_on: '2026-12-10'
 reviewed: false
 reviewed_on: null
 team:
   level: named
-  justification: Lovis Anderson ist als Founder genannt; mehr Teamtiefe ist nicht
-    belegt.
+  justification: Only one named founder is visible; no evidence of a broader or repeated
+    team.
   evidence_url: https://scmotif.com/about/
 wedge:
   level: named_workflow
-  justification: Beschreibt einen klaren Workflow von Daten mappen über Modell bauen
-    bis zur Lösung mit Solver.
+  justification: 'The product is framed as an end-to-end modeling workflow: map data,
+    build the model, and solve it with a real solver.'
   evidence_url: https://scmotif.com/
 timing_score:
   level: none
@@ -19,45 +19,46 @@ timing_score:
   evidence_url: https://scmotif.com/
 distribution:
   level: none
-  justification: Keine Hinweise auf Vertriebskanal, Pull oder Go-to-Market.
+  justification: No channel, customer, or pull signal is stated.
   evidence_url: https://scmotif.com/
 fit:
-  level: clear
-  justification: applied-llm passt direkt zu einem agentischen Daten-/Modellierungsworkflow.
+  level: plausible
+  justification: It fits applied-llm technically, but the target user and go-to-market
+    are still unspecified.
   evidence_url: https://scmotif.com/
 defensibility_score:
   level: early
-  justification: Traceable, re-runnable wirkt produktnah und vertrauensstiftend, aber
-    noch ohne harten Lock-in.
+  justification: Traceable, rerunnable execution plus a real solver create some process
+    lock-in, but there is no clear proprietary asset yet.
   evidence_url: https://scmotif.com/
-  wrapper: true
+  wrapper: false
 htgf_fit:
   grade: C
-  anchor: applied-llm mit realem Solver
-  justification: Technisch plausibel und B2B-nah, aber ohne Belege für Teamtiefe,
-    Marktgröße oder Distribution.
+  anchor: applied-LLM workflow automation
+  justification: Matches a common pre-seed AI/software thesis, but remains too underspecified
+    for a stronger rating.
   evidence_url: https://scmotif.com/
 timing:
   grade: D
-  anchor: kein Clock-Signal
-  justification: Der Text zeigt einen aktuellen AI-Use-Case, aber keinen konkreten
-    Timing-Druck oder Anlass.
+  anchor: no clock
+  justification: No time-bound market shift or event is stated.
   evidence_url: https://scmotif.com/
 defensibility:
-  grade: D
-  anchor: traceable, re-runnable
-  justification: Nachvollziehbarkeit ist positiv, ersetzt aber noch keinen Daten-
-    oder Wechselkosten-Moat.
+  grade: C
+  anchor: traceable solver workflow
+  justification: Some process defensibility exists, but no proprietary data or network
+    effect is shown.
   evidence_url: https://scmotif.com/
 risk:
   grade: D
-  anchor: Generischer AI-Workflow
-  justification: Hohe Umsetzungs- und Differenzierungsrisiken, weil GTM und harte
-    Moats nicht sichtbar sind.
+  anchor: no customer signal
+  justification: The product is coherent, but demand, distribution, and timing are
+    unproven.
   evidence_url: https://scmotif.com/
 pos_asset_light: 0.9
-pos_moat: 0.2
+pos_moat: 0.28
 fazit: beobachten
-fazit_reason: Starker technischer Workflow im angewendeten LLM-Segment, aber ohne
-  Distribution, Traktion oder klaren Moat noch nicht callbar.
-next_step: Nach Team, konkretem Use-Case, Zielkunde und erster Distribution fragen.
+fazit_reason: Interesting applied-LLM workflow, but there is no timing, distribution,
+  or customer proof yet.
+next_step: Clarify the buyer, the exact workflow being replaced, and whether there
+  is any pilot or repeat usage.
