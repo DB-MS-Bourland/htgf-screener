@@ -1,67 +1,67 @@
 slug: foresaight
 drafted_by: openai-gpt-54-mini
-drafted_on: '2026-12-09'
+drafted_on: '2026-12-10'
 reviewed: false
 reviewed_on: null
 team:
   level: named
   justification: Two named managing directors are listed, but there is no evidence
-    of a broader or shipped product team.
+    of prior shipping or deep collaboration.
   evidence_url: https://foresaight.ai/imprint
 wedge:
   level: horizontal
-  justification: This is presented as a general AI engine for internal and external
-    data, not a single named workflow or full system of work.
+  justification: The product is framed as a broad AI engine for fusing internal and
+    external signals, not as a single named workflow.
   evidence_url: https://foresaight.ai/
 timing_score:
   level: none
   justification: kein spezifischer Takt
   evidence_url: https://foresaight.ai/
 distribution:
-  level: path
-  justification: The product is delivered as a subscription directly into existing
-    tools, which implies an integration-led route to market.
+  level: pull
+  justification: It is sold as a subscription directly inside tools customers already
+    use, which suggests low-friction adoption from existing workflows.
   evidence_url: https://foresaight.ai/
 fit:
-  level: clear
-  justification: The concept is directly aligned with the applied-LLM sector.
+  level: plausible
+  justification: This is a credible applied-LLM B2B use case, but the one-liner does
+    not specify a sharp ICP, painful problem, or a clearly differentiated workflow.
   evidence_url: https://foresaight.ai/
 defensibility_score:
   level: early
-  justification: There is some integration friction from using customer data and existing
-    tools, but the pitch does not show proprietary data, network effects, or strong
-    switching costs.
+  justification: Fusing internal data with 1,000+ external signals and embedding into
+    existing tools can create some switching friction, but the text does not show
+    proprietary data, unique models, or strong lock-in.
   evidence_url: https://foresaight.ai/
   wrapper: true
 htgf_fit:
-  grade: B
-  anchor: applied-LLM subscription layer
-  justification: Strong applied-LLM fit because it embeds AI into existing tools and
-    combines internal with external data, but the moat is not yet proven.
+  grade: C
+  anchor: tailored AI engine ... into the tools you already run
+  justification: Relevant and asset-light for pre-seed, but still broad and not yet
+    anchored in a specific customer problem or vertical.
   evidence_url: https://foresaight.ai/
 timing:
-  grade: C
-  anchor: no explicit market clock
-  justification: The materials do not show a specific deadline, regulatory trigger,
-    or other forcing function for adoption.
+  grade: D
+  anchor: kein spezifischer Takt
+  justification: No dated trigger or urgency signal is visible in the evidence; it
+    reads as a general AI opportunity rather than a time-bounded window.
   evidence_url: https://foresaight.ai/
 defensibility:
   grade: D
-  anchor: wrapper risk
-  justification: The pitch reads like an AI wrapper over customer data and existing
-    tools; defensibility appears to rely mainly on integration friction rather than
-    a hard moat.
+  anchor: 1000+ external signals
+  justification: Data fusion and tool embedding can improve stickiness, but the evidence
+    still looks like an integration-heavy wrapper without a proven moat.
   evidence_url: https://foresaight.ai/
 risk:
-  grade: C
-  anchor: thin moat
-  justification: The main risk is commoditization because the evidence does not show
-    proprietary data, unique workflow ownership, or a durable distribution edge.
+  grade: D
+  anchor: no software to install, no team to hire
+  justification: Execution looks relatively easy to start, but differentiation, moat,
+    and customer specificity are weak in the text.
   evidence_url: https://foresaight.ai/
 pos_asset_light: 0.92
-pos_moat: 0.23
+pos_moat: 0.28
 fazit: beobachten
-fazit_reason: Promising applied-LLM concept with embedded distribution, but the wedge
-  is broad and the moat is not proven.
-next_step: Check whether the company has proprietary data access, repeatable workflow
-  lock-in, or measurable customer pull beyond the wrapper layer.
+fazit_reason: The product is asset-light and plausibly useful, but the evidence shows
+  a broad applied-LLM wrapper with no timing trigger and no clear moat.
+next_step: Ask for the exact ICP, one concrete workflow, pilot results, and what proprietary
+  data or distribution advantage makes this harder to copy.
