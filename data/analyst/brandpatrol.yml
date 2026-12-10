@@ -1,17 +1,16 @@
 slug: brandpatrol
 drafted_by: openai-gpt-54-mini
-drafted_on: '2026-12-09'
+drafted_on: '2026-12-10'
 reviewed: false
 reviewed_on: null
 team:
   level: named
-  justification: The company lists two named founders/managing directors, but there
-    is no separate team page, so the team is identifiable but only lightly evidenced.
+  justification: Founders are named, but there is no team page or deeper team evidence.
   evidence_url: https://brandpatrol.io/imprint
 wedge:
   level: named_workflow
-  justification: 'The product targets a specific workflow: monitoring online brand
-    mentions and triggering alerts.'
+  justification: Brand mention alerts are a concrete workflow for brand monitoring
+    and protection.
   evidence_url: https://brandpatrol.io/
 timing_score:
   level: none
@@ -19,46 +18,47 @@ timing_score:
   evidence_url: https://brandpatrol.io/
 distribution:
   level: none
-  justification: No distribution channel, sales motion, or pull mechanism is described.
+  justification: No channel, partner, or pull signal is shown in the evidence.
   evidence_url: https://brandpatrol.io/
 fit:
   level: plausible
-  justification: Brand monitoring fits the security sector in a general sense, but
-    the problem/solution is narrow and not yet proven.
+  justification: Security plus brand protection is directionally aligned, but the
+    evidence is too thin for a strong market fit claim.
   evidence_url: https://brandpatrol.io/
 defensibility_score:
   level: none
-  justification: The pitch shows no data moat, network effects, or switching costs;
-    it reads like a straightforward AI wrapper around monitoring alerts.
+  justification: The evidence shows a simple AI monitoring promise, but no data moat,
+    workflow lock-in, or network effect.
   evidence_url: https://brandpatrol.io/
-  wrapper: true
+  wrapper: false
 htgf_fit:
-  grade: D
-  anchor: Get instant alerts when your brand is mentioned online.
-  justification: A concrete problem, but only a thin monitoring use case with no evidence
-    of traction, moat, or go-to-market leverage.
+  grade: C
+  anchor: AI-gestütztes Brand-Monitoring
+  justification: Clear B2B software wedge in a relevant sector, but no traction, distribution,
+    or deep team evidence.
   evidence_url: https://brandpatrol.io/
 timing:
-  grade: E
-  anchor: Get instant alerts when your brand is mentioned online.
-  justification: No market window, catalyst, or time-sensitive trigger is stated.
+  grade: D
+  anchor: kein spezifischer Takt
+  justification: No explicit trigger, deadline, or market clock is visible in the
+    evidence.
   evidence_url: https://brandpatrol.io/
 defensibility:
   grade: E
-  anchor: Get instant alerts when your brand is mentioned online.
-  justification: The core value proposition is easy to copy and the evidence shows
-    no durable advantage.
+  anchor: keine Moat-Belege
+  justification: Instant alerts and online monitoring are easy to copy; no durable
+    advantage is evidenced.
   evidence_url: https://brandpatrol.io/
 risk:
-  grade: E
-  anchor: Brand Patrol is the easiest way to use AI to protect your brand.
-  justification: High execution risk from a weak moat, no distribution signal, and
-    only a named founding pair.
+  grade: D
+  anchor: frühes Commodity-/GTM-Risiko
+  justification: Only a one-line promise and named founders are visible; demand, distribution,
+    and moat remain unproven.
   evidence_url: https://brandpatrol.io/
-pos_asset_light: 0.94
-pos_moat: 0.08
-fazit: kein_call
-fazit_reason: Clear problem statement, but too little evidence on team strength, timing,
-  distribution, or defensibility for a pre-seed call.
-next_step: Ask for customer proof, founder background, and a concrete distribution
-  plan or traction signal.
+pos_asset_light: 0.92
+pos_moat: 0.12
+fazit: beobachten
+fazit_reason: Interesting B2B security angle, but the evidence only supports a named
+  team and a simple product promise; there is no timing, distribution, or moat signal.
+next_step: Ask for traction, target customer, acquisition channel, and why this is
+  harder to copy than standard brand-monitoring tools.
