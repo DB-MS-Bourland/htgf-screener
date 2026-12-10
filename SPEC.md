@@ -99,7 +99,7 @@ Also used:
 | --- | --- | --- |
 | Wayback CDX | Earliest capture of the company site since 2015. `enrich.py` writes that date as `founded_on`. Wayback CDX replaced the register route. | Public API, no key |
 | Company site and Impressum | Seat, legal form, managing directors, product, team count, logo, team photo | Public page, short quote, URL |
-| Hacker News Algolia and Google News RSS | `python -m pipeline.enrich --rounds SLUG` writes hits to `data/round_hits.jsonl`. A hit names the company and mentions a round, seed, pre-seed, or financing. `announced_equity_round` on the company row is not set. | Public, no key |
+| Hacker News Algolia and Google News RSS | `python -m pipeline.enrich --rounds SLUG` writes hits to `data/round_hits.jsonl`, including an empty file when nothing matches. A hit is a whole-token match on the normalised name and mentions a round keyword. `announced_equity_round` on the company row is not set. | Public, no key |
 
 Not used, on purpose: Crunchbase, Dealroom, PitchBook, Apollo, the LinkedIn API, the X API, OpenRegister, North Data's API, Apify, and any other paid or login-gated database.
 
@@ -355,7 +355,7 @@ Each slug is two commits, in this order, and nothing else rewrites them: `analys
 
 `python -m pipeline.enrich --source CHANNEL --limit N` writes `data/enriched.jsonl`. `--source` is repeatable and keeps rows with that `source_channel`. Omit it to read every row. `--limit` defaults to 25. A row with no domain is skipped. `--root` overrides the repository root, as it does on `build` and `score`.
 
-`python -m pipeline.enrich --rounds SLUG` reads that slug from `data/enriched.jsonl`, then from `data/candidates.jsonl`. It queries `https://hn.algolia.com/api/v1/search?query=` plus the company name, and `https://news.google.com/rss/search?q=` plus the company name. A result that mentions the name and a round, seed, pre-seed, or financing is one line in `data/round_hits.jsonl`, with `announced_equity_round` true and the matching URL. The company row is not changed. Generic names false-positive, so the file is for review.
+`python -m pipeline.enrich --rounds SLUG` reads that slug from `data/enriched.jsonl`, then from `data/candidates.jsonl`. It queries `https://hn.algolia.com/api/v1/search?query=` plus the company name in quotes, and `https://news.google.com/rss/search?q=` plus the company name in quotes, with `hl=de&gl=DE&ceid=DE:de` and a browser User-Agent. A result is one line in `data/round_hits.jsonl` when the normalised name matches as whole tokens (`getteddy` does not match `geteddy`) and the text mentions a round keyword: seed, pre-seed, preseed, finanzierung, million, mio, funding, raises, closes, investment, kapital, round, or financing. The line has `announced_equity_round` true and the matching URL. The file is written even when there are no hits. The company row is not changed. Generic names false-positive, so the file is for review.
 
 `python -m pipeline.score --draft SLUG` writes one analyst file. `--force` overwrites it.
 

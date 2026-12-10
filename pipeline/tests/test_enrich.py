@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.collect import FetchError
+from pipeline.collect import USER_AGENT, FetchError
 from pipeline.enrich import (
     cdx_url,
     enrich,
@@ -302,6 +302,7 @@ def test_unrelated_headline_does_not_match(tmp_path: Path, monkeypatch: pytest.M
     )
     main(["--rounds", "northwind", "--root", str(tmp_path)])
     assert seen == [hn_search_url("Northwind"), news_rss_url("Northwind")]
+    assert (tmp_path / "data" / "round_hits.jsonl").is_file()
     assert _round_lines(tmp_path) == []
 
 
@@ -319,6 +320,66 @@ def test_generic_name_with_no_round_does_not_match(tmp_path: Path, monkeypatch: 
     )
     main(["--rounds", "labs", "--root", str(tmp_path)])
     assert seen == [hn_search_url("Labs"), news_rss_url("Labs")]
+    assert (tmp_path / "data" / "round_hits.jsonl").is_file()
+    assert _round_lines(tmp_path) == []
+
+
+def test_near_miss_name_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    assert is_round_hit("geteddy", "Getteddy raises a seed round") is False
+    assert is_round_hit("getteddy", "Geteddy closes a seed investment") is False
+    assert is_round_hit("eddy", "Geteddy raises seed funding") is False
+    assert is_round_hit("geteddy", "Geteddyx raises a seed round") is False
+    assert is_round_hit("geteddy", "Geteddy raises a seed round") is True
+    assert is_round_hit("Geteddy", "Geteddy sichert 3 Mio. Kapital") is True
+    assert is_round_hit("Geteddy", "Geteddy launches in Berlin") is False
+    news = """<?xml version="1.0"?><rss version="2.0"><channel>
+      <item>
+        <title>Getteddy raises a seed round</title>
+        <link>https://news.example/getteddy</link>
+        <description>Getteddy raises a seed round.</description>
+      </item>
+    </channel></rss>"""
+    _round_company(tmp_path, "geteddy", "Geteddy")
+    seen = _install_round_fetch(monkeypatch, "Geteddy", hn='{"hits": []}', news=news)
+    main(["--rounds", "geteddy", "--root", str(tmp_path)])
+    assert seen == [hn_search_url("Geteddy"), news_rss_url("Geteddy")]
+    assert (tmp_path / "data" / "round_hits.jsonl").is_file()
+    assert _round_lines(tmp_path) == []
+
+
+def test_news_rss_quotes_the_name_and_uses_german_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    url = news_rss_url("Geteddy")
+    assert url == "https://news.google.com/rss/search?q=%22Geteddy%22&hl=de&gl=DE&ceid=DE:de"
+    assert hn_search_url("Quinta Digital") == (
+        "https://hn.algolia.com/api/v1/search?query=%22Quinta+Digital%22"
+    )
+    calls: list[tuple[str, dict | None]] = []
+
+    class Response:
+        def __init__(self, body: bytes):
+            self.status_code = 200
+            self.encoding = "utf-8"
+            self.content = body
+
+    def fake_get(request_url, headers=None, timeout=None):
+        calls.append((request_url, headers))
+        if "algolia" in request_url:
+            return Response(b'{"hits":[]}')
+        return Response(b'<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>')
+
+    monkeypatch.setattr("pipeline.enrich.requests.get", fake_get)
+    monkeypatch.setattr("pipeline.enrich._PAUSE_S", 0)
+    monkeypatch.setattr("pipeline.enrich._last_fetch_at", None)
+    _round_company(tmp_path, "geteddy", "Geteddy")
+    main(["--rounds", "geteddy", "--root", str(tmp_path)])
+    assert [call[0] for call in calls] == [hn_search_url("Geteddy"), url]
+    headers = calls[1][1]
+    assert headers is not None
+    assert headers["User-Agent"] == USER_AGENT
+    assert headers["User-Agent"].startswith("Mozilla/5.0")
+    assert (tmp_path / "data" / "round_hits.jsonl").is_file()
     assert _round_lines(tmp_path) == []
 
 

@@ -19,11 +19,14 @@ earliest capture since 2015. A date before 2024-12-09 is kept.
 Any funding mention, closed or not, is recorded as ``funding_hint_url``.
 
 ``python -m pipeline.enrich --rounds SLUG`` queries Hacker News Algolia and
-Google News RSS for the company name. A result that mentions the name and a
-round, seed, pre-seed, or financing is written to ``data/round_hits.jsonl``
-with ``announced_equity_round`` true and the matching URL. The company row
-is not updated. Generic names false-positive often enough that the file is
-for review.
+Google News RSS with the company name in quotes. News RSS sends a browser
+User-Agent and ``hl=de&gl=DE&ceid=DE:de``. A result counts when the
+normalised name matches as whole tokens (``getteddy`` does not match
+``geteddy``) and the text mentions a round keyword. Hits are written to
+``data/round_hits.jsonl`` with ``announced_equity_round`` true and the
+matching URL. The file is created even when nothing matches. The company
+row is not updated. Generic names false-positive often enough that the file
+is for review.
 """
 
 from __future__ import annotations
@@ -165,7 +168,11 @@ _FUNDING_HINT = re.compile(
     r"\b(seed-runde|seed round|pre-seed|series\s+[a-d]|finanzierungsrunde|venture capital|wandeldarlehen)\b",
     re.I,
 )
-_ROUND_TERMS = re.compile(r"\b(?:pre-seed|preseed|seed|rounds?|financing)\b", re.I)
+_ROUND_TERMS = re.compile(
+    r"\b(?:pre-seed|preseed|seed|rounds?|financing|finanzierung|million|mio|"
+    r"funding|raises|closes|investment|kapital)\b",
+    re.I,
+)
 _SKIP_NAMES = {
     "team",
     "press",
@@ -417,23 +424,50 @@ def main(argv: list[str] | None = None) -> None:
     enrich(root, limit=args.limit, sources=args.sources)
 
 
+def _quoted_query(name: str) -> str:
+    return quote_plus(f'"{name}"')
+
+
 def hn_search_url(name: str) -> str:
-    """Algolia search for the company name. Public, no key."""
-    return "https://hn.algolia.com/api/v1/search?query=" + quote_plus(name)
+    """Algolia search for the company name as a quoted phrase. Public, no key."""
+    return "https://hn.algolia.com/api/v1/search?query=" + _quoted_query(name)
 
 
 def news_rss_url(name: str) -> str:
-    """Google News RSS search for the company name."""
-    return "https://news.google.com/rss/search?q=" + quote_plus(name)
+    """Google News RSS search for the quoted company name, German edition."""
+    return (
+        "https://news.google.com/rss/search?q="
+        + _quoted_query(name)
+        + "&hl=de&gl=DE&ceid=DE:de"
+    )
+
+
+def _normalised_tokens(text: str) -> list[str]:
+    """Case-folded letter and number tokens. Punctuation separates tokens."""
+    return re.findall(r"[^\W_]+", text.casefold())
+
+
+def _whole_token_name(name: str, text: str) -> bool:
+    """True when the normalised name is a contiguous span of whole tokens.
+
+    A shorter token does not match inside a longer one, and a near miss such
+    as ``getteddy`` does not match ``geteddy``.
+    """
+    wanted = _normalised_tokens(name)
+    if not wanted:
+        return False
+    tokens = _normalised_tokens(text)
+    span = len(wanted)
+    if span > len(tokens):
+        return False
+    return any(tokens[index : index + span] == wanted for index in range(len(tokens) - span + 1))
 
 
 def is_round_hit(name: str, text: str) -> bool:
-    """True when ``text`` mentions ``name`` and a round, seed, pre-seed, or financing."""
-    phrase = " ".join(name.split())
-    if not phrase or not text:
+    """True when ``text`` has the name as whole tokens and a round keyword."""
+    if not name or not text:
         return False
-    named = re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text, re.I) is not None
-    return named and _ROUND_TERMS.search(text) is not None
+    return _whole_token_name(name, text) and _ROUND_TERMS.search(text) is not None
 
 
 def parse_hn(body: str) -> list[dict]:
@@ -534,6 +568,7 @@ def _company_row(root: Path, slug: str) -> dict:
 
 
 def _write_round_hits(root: Path, slug: str, hits: list[dict]) -> None:
+    """Replace this slug's lines. Create the file even when nothing matches."""
     path = root / "data" / "round_hits.jsonl"
     kept = [old for old in _load_jsonl(path) if old.get("slug") != slug]
     path.parent.mkdir(parents=True, exist_ok=True)
