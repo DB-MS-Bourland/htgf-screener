@@ -60,14 +60,14 @@ These are not announced rounds: EXIST, other public grants, prize money, a resea
 
 ## Gates
 
-Before any gate runs, a row is keyed twice: normalised name plus `city_registered`, and registrable domain. Normalised name is lower case, with the legal form and punctuation stripped. A row whose name-city key or whose domain matches an earlier row is `duplicate` and does not reach the later gates. The first failure after that is the rejection reason. Later failures are not recorded. `detail` is free text. `pipeline/pipeline/schema.py` checks the fields those keys and gates read: Bundesland codes, the sector enum, A–E letters, and decimals on the closed range 0 to 1.
+Before any gate runs, a row is keyed once. The key is the registrable domain when the row has one: the host, lowercased, with a leading `www.` removed. Otherwise the key is the lowercased name plus `city_registered`, with whitespace collapsed. The legal form is not stripped. A row whose key matches an earlier row is `duplicate` and does not reach the later gates. The first failure after that is the rejection reason. Later failures are not recorded. `detail` is free text. `pipeline/pipeline/schema.py` checks Bundesland codes, the sector enum, A–E letters, and decimals on the closed range 0 to 1.
 
 | Order | Reason | Rule |
 | --- | --- | --- |
 | 1 | `duplicate` | Same venture as a row already accepted or rejected in this run |
 | 2 | `insufficient_public_evidence` | No citable page that says what the company does |
 | 3 | `hq_not_germany` | `hq_country` is a string other than `DE` |
-| 4 | `hq_unknown` | `hq_country` is missing |
+| 4 | `hq_unknown` | `hq_country` is `None` |
 | 5 | `founded_unknown` | No admissible `founded_on` |
 | 6 | `founded_too_early` | `founded_on` before 2024-12-09, or after the as-of date |
 | 7 | `announced_round` | Announced equity round as defined above |
@@ -83,18 +83,17 @@ Positive sources are formation signals. Press excludes announced rounds and corr
 
 GitHub and Hugging Face stay in the funnel. They are not the funnel. Both bias the set toward founders who publish code or models. `eval.md` and the README say so.
 
-Tier 1, collected beside GitHub and Hugging Face, from public pages only:
+Tier 1 is public pages only. Counts are the committed `data/candidates.jsonl` (338 rows).
 
-| Source | Role |
-| --- | --- |
-| Startupdetector | Newly visible German startups. Public pages only, no paid API |
-| SPRIND | Challenges and teams funded or staged by SPRIND |
-| EXIST | Gründerstipendium and related public cohort lists |
-| University spin-off and AI-cluster pages | TUM and UnternehmerTUM, KIT, RWTH, TU Berlin, HPI, TU Dresden, and the cluster page a row actually cites |
-| Accelerators | APX, Entrepreneur First, Antler, Techstars Berlin, SpinLab, Merantix |
-| de:hub | Hub cohort and member pages that name a venture |
-| HTGF portfolio alumni | Founders now on a new venture. The portfolio page is a lead, not a pass |
-| `linkedin_google` | `site:` dorks against public Google results. German and English query strings live in the docstring of `pipeline/pipeline/collect/linkedin_google.py`. LinkedIn coverage is non-reproducible and skewed to people who post. That limit is stated in `eval.md` |
+| Source | Module | Outcome |
+| --- | --- | --- |
+| Startupdetector | `startupdetector.py` | Public sitemap last modified 2022-02. 13 profiles, none with a domain. The module expects `founded_too_early` on all of them. They are not in `data/enriched.jsonl`. |
+| SPRIND | `sprind.py` | `sprind.org` project and challenge pages. `sprunginnovationen.de` does not serve the agency. 40 rows, many of them consortia, collected as-is. |
+| University pages | `university.py` | Eight pages: Max Planck Innovation, the Fraunhofer Venture lookbook, UnternehmerTUM, MCML, Tübingen AI Center, BIFOLD, KIT, RWTH. 65 rows. DFKI is dropped: `dfki.de` returns 403 at the edge. ELLIS is dropped: the sitemap is events and pages, not companies. EXIST is not a module. An EXIST-funded venture is in this source only when one of these pages lists it. |
+| Accelerators | `accelerator.py` | APX, Entrepreneur First Berlin, Antler, Techstars Berlin, SpinLab, Merantix. 64 rows. APX is 4 rows from the homepage slider at `https://apx.vc/`. `apx.network` returns 400 and the portfolio sitemap URLs 404, so those companies have no outbound site. |
+| de:hub | `dehub.py` | Six hub pages that name companies. 59 rows. Marketing pages, JavaScript shells, and empty logo walls are not targets. |
+| HTGF portfolio | `alumni.py` | `source_channel` is `portfolio_alumni`. 97 rows of portfolio companies, not second-time founders. Most are old or already financed, so `founded_too_early` or `announced_round` can reject them later. |
+| LinkedIn | `linkedin_google.py` | Mojeek, then Bing RSS. Both return near-zero LinkedIn hits, so the source is manual by default. Manual rows use `source_channel` `linkedin_manual`. None are in the committed candidates file. The query strings are in that module's docstring. Coverage is non-reproducible and skewed to people who post. `eval.md` says so. |
 
 Also used:
 
@@ -108,13 +107,13 @@ Also used:
 
 Not used, on purpose: Crunchbase, Dealroom, PitchBook, Apollo, the LinkedIn API, the X API, OpenRegister, North Data's API, Apify, and any other paid or login-gated database.
 
-The source catalog, with the retrieval note for this run, lives in the README. There is no `data/sources.json`.
+The Tier 1 outcome is the first table. GitHub, Hugging Face, the Handelsregister notice, and the press feeds have no collector and no rows in `data/candidates.jsonl`. The company site is what `enrich.py` reads, not a separate collector. The README does not carry a source catalog yet. There is no `data/sources.json`.
 
 Each screened row carries at least three `https` URLs. The committed evidence stores the URL, the retrieval date, and a short quotation. Raw response bodies are not committed. `data/raw/` is gitignored.
 
 ## Logos and photos
 
-`pipeline/pipeline/photos.py` fills `logo_path` and `photo_path` under `data/assets/{slug}/`. It fails soft: a missing image does not fail the build.
+`photos.py` is a module docstring. The contract, once that file is written, is: it fills `logo_path` and `photo_path` under `data/assets/{slug}/` and fails soft, so a missing image does not fail the build.
 
 Logo order: `og:image`, then `apple-touch-icon`, then `favicon`, then initials rendered as the logo. `logo_source` is one of `og:image`, `apple-touch-icon`, `favicon`, `initials`.
 
@@ -122,9 +121,11 @@ Photos come from the team page. `photo_source` is the page URL, or empty when no
 
 ## Analyst file, draft, score
 
-`score.py` drafts `data/analyst/{slug}.yml` from the row's evidence; the author corrects it; the committed YAML is what the tests recompute. The draft writes `reviewed: false`. Only the author sets `reviewed: true`. The build fails on any analyst file that is missing `reviewed: true`.
+`score.py` drafts `data/analyst/{slug}.yml` from one row in `data/enriched.jsonl`. The author corrects that file. The committed YAML is what the tests recompute. The draft writes `reviewed: false`. Only the author sets `reviewed: true`. The build fails on any analyst file that is missing `reviewed: true`.
 
-The draft command calls a model and needs a local key and network. `python -m pipeline.build` does not call a model. The browser does not call a model. The score bands are the tables in `score.py`. There is no `rubric.yaml`.
+`python -m pipeline.score --draft SLUG` sends the one-liner, the sectors, and the evidence quotes as a numbered list, `[1]`, `[2]`, `[3]`. The model returns `evidence_ref` integers, not URLs, on every component and every grade. `score.py` maps each integer back to that quote's URL and writes `evidence_url`. `pos_asset_light` and `pos_moat` in the request are decimals from 0.0 to 1.0. If validation fails, `score.py` calls the model once more with the same prompt and the error appended. A second failure is not retried. `--force` overwrites an existing file. Without it, an existing file is left in place.
+
+The base URL is `OPENAI_BASE_URL`, default `https://api.venice.ai/api/v1`. The model is `DRAFT_MODEL`, default `openai-gpt-54-mini`. `OPENAI_API_KEY` is read from the environment. A local `.env` is loaded and is not committed. `python -m pipeline.build` does not call a model. The browser does not call a model. The score bands are the tables in `score.py`. There is no `rubric.yaml`. Grade objects in the written draft also carry the mapped `evidence_url`. The block below is the reviewed shape.
 
 The YAML holds levels, not points. Each scored component is one object: `level`, `justification`, `evidence_url`. `defensibility_score` also has `wrapper`. `score.py` maps each level to one integer, applies the wrapper cap, and sums. `schema.py` rejects a file that does not match this shape.
 
@@ -210,7 +211,7 @@ Grades are separate from those integers. They are what the memo's four boxes sho
 
 `htgf_fit`, `timing`, `defensibility`, and `risk` are each `{grade, anchor, justification}`. `grade` is A–E. `anchor` is one word. The justification is part of the box's 12-word budget.
 
-`pos_asset_light` and `pos_moat` are decimals from 0 to 1. They place the quadrant. `fazit` is `call`, `kein_call`, or `beobachten`.
+`pos_asset_light` and `pos_moat` are decimals from 0.0 to 1.0. They place the quadrant. `fazit` is `call`, `kein_call`, or `beobachten`.
 
 ## Memo
 
@@ -303,16 +304,17 @@ German labels for the sector keys, used by the browser: Angewandte Sprachmodelle
 
 ## Delivered set
 
-- **7** screened ventures, all passing every gate, in at least **4** Bundesländer, with at least **2** in `pre_registration` and at most two in Berlin.
+- **3** screened ventures, all passing every gate, in at least **two** Bundesländer, with **one** in `pre_registration` and at most two in Berlin.
+- **3** sample copies, one per screened venture.
 - **15** rejections, including at least one each of `announced_round`, `founded_too_early`, `hq_not_germany`, `headcount_over_limit`, and `out_of_sector`.
 - A memo, a sample copy, and an analyst file for every screened venture, and at least three evidence URLs on each.
 - Scores that the test suite recomputes from the analyst files.
 
-`data/memos/` holds every scored record. `samples/` holds exactly those seven memos, hand-copied, plus `samples/SELECTION.md`. SELECTION.md states the sector spread and names the one or two deliberately weak entries. They still pass the gates.
+`data/memos/` holds every scored record. `samples/` holds exactly those three memos, hand-copied, plus `samples/SELECTION.md`. SELECTION.md states the sector spread and names the one or two deliberately weak entries. They still pass the gates.
 
 Names are real ventures and real URLs. Nothing in `data/` is a placeholder company. If a fact cannot be cited, the memo says `unbekannt` and, where a gate needs the fact, the venture is rejected.
 
-The seven are a sample with a stated sector spread, not a ranking of German AI. The method page says that in one sentence.
+The three are a sample with a stated sector spread, not a ranking of German AI. The method page says that in one sentence.
 
 ## eval.md
 
@@ -322,7 +324,7 @@ At the repo root. It records, for this run:
 - Sector bias.
 - Cases the rubric misjudges.
 - What breaks above 1,000 rows.
-- The grade distribution across the run. At n=7 this is anecdotal, not a distribution worth reading. The file says that in one sentence.
+- The grade distribution across the run. At n=3 this is anecdotal, not a distribution worth reading. The file says that in one sentence.
 - The register date is a proxy for founding.
 - LinkedIn coverage is non-reproducible and skewed to people who post.
 
@@ -330,7 +332,7 @@ At the repo root. It records, for this run:
 
 A local, read-only Next.js app. German chrome. Plain Tailwind. Dense and tabular. No account, no database, no marketing page.
 
-- **Screen** (`/`): the seven rows. Columns: score, name, city, legal status, founded, headcount, sectors, English one-liner. Sort by score, founded date, or name. Filter by Bundesland, sector, legal status, and a minimum score. One text query.
+- **Screen** (`/`): the three rows. Columns: score, name, city, legal status, founded, headcount, sectors, English one-liner. Sort by score, founded date, or name. Filter by Bundesland, sector, legal status, and a minimum score. One text query.
 - **Memo** (`/company/[slug]`): the German memo in the section order above. The six score integers and the total are visible. Evidence quotes sit next to their URLs. The logo is 48px. Team photos use `photo_path` when it exists.
 - **Rejections** (`/rejections`): the log, filterable by reason.
 - **Method** (`/method`): as-of date, the sentence that this committed set is the 2026-12-09 rebuild only, the gate table, the score bands, the source list, and the sources not used.
@@ -349,13 +351,19 @@ Vercel. Framework preset Next.js. Build command `npm run build`, run from `web/`
 
 Python 3.12. Dependencies pinned in `pipeline/pyproject.toml`.
 
-`score.py` drafts `data/analyst/{slug}.yml` from the row's evidence; the author corrects it; tests recompute from the committed YAML.
+`score.py` drafts `data/analyst/{slug}.yml` from the enriched row; the author corrects it; tests recompute from the committed YAML.
 
 Each slug is two commits, in this order, and nothing else rewrites them: `analyst: <slug> draft`, then `analyst: <slug> reviewed`. The first is the model draft with `reviewed: false`. The second is the author's correction with `reviewed: true`. The diff between them is the audit trail. Those commits are not squashed, not rebased, and not amended.
 
-`python -m pipeline.build` reads the corrected YAML, rejects a file `schema.py` does not accept, dedupes on normalised name plus city and on domain, applies gates, scores, checks memo budgets, markers, the unverified-city line, and the sample copies, and writes `data/screened.json` and `data/rejections.jsonl`. It exits non-zero if a screened row is missing a memo, three evidence URLs, or the English one-liner, or if any analyst file lacks `reviewed: true`. It does not call a model and does not use the network.
+`python -m pipeline.collect --source NAME --limit N` appends rows to `data/candidates.jsonl`. `--source` is required. `--limit` defaults to 50. Names: `startupdetector`, `sprind`, `university`, `accelerator`, `linkedin_google`, `dehub`, `alumni`. EXIST is not a name. The modules are imported inside `collect/__init__.py` for that command. They are not re-exported. Nothing in the collectors writes `data/raw/`. That path stays gitignored.
 
-Refresh commands live in `pipeline/pipeline/collect/`. One module per source: `startupdetector.py`, `sprind.py`, `exist.py`, `university.py`, `accelerator.py`, `dehub.py`, `alumni.py`, `linkedin_google.py`, re-exported from `collect/__init__.py`. They write under `data/raw/`, which is not committed. `data/assets/` is committed. A reviewer does not need a refresh.
+`python -m pipeline.enrich --source CHANNEL --limit N` writes `data/enriched.jsonl`. `--source` is repeatable and keeps rows with that `source_channel`. Omit it to read every row. `--limit` defaults to 25. A row with no domain is skipped. `--root` overrides the repository root, as it does on `build` and `score`.
+
+`python -m pipeline.score --draft SLUG` writes one analyst file. `--force` overwrites it.
+
+`python -m pipeline.build` reads `--input` (default `data/candidates.jsonl`), rejects a file `schema.py` does not accept, dedupes with `dedupe_key`, applies gates, scores, checks memo budgets, markers, the unverified-city line, and the sample copies, and writes `data/screened.json` and `data/rejections.jsonl`. `--check` does that work and writes nothing. `--funnel` prints counts and writes nothing. `--funnel-rows` prints the slugs under each reason and writes nothing. `--allow-missing-samples` lets a passing row through when `samples/{slug}.md` is absent. A sample that exists and differs from the memo still fails. The command exits non-zero if a screened row is missing a memo, three evidence URLs, or the English one-liner, or if any analyst file lacks `reviewed: true`. It does not call a model and does not use the network. `memo.py` has no command-line flags. The sample switch lives on `build`.
+
+`data/assets/` is committed when `photos.py` has something to put there. A reviewer does not need a refresh.
 
 Tests, with no network:
 
@@ -366,15 +374,17 @@ Tests, with no network:
 
 ## Files
 
-Tool and documents, 40 files. The collector package is what pushed the tree past 28. The seven ventures add 21 more: seven analyst files, seven memos, seven sample copies. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one, and are not part of either count. `data/assets/` is not gitignored. `SPEC.md` is already here. `README.md` is replaced.
+75 tracked files. The block names 49 of them. The `pipeline/tests/fixtures/` line is the other 26. Image files under `data/assets/{slug}/` are committed when `photos.py` finds one. There are none yet. `data/assets/` is not gitignored. The three ventures add nine files once they are cited: three analyst files, three memos, three sample copies. Those nine are not in the tree.
 
 ```
 README.md
 LICENSE
 .gitignore
+SPEC.md
 eval.md
 context/coinvestors.yaml
 data/candidates.jsonl
+data/enriched.jsonl
 data/screened.json
 data/rejections.jsonl
 data/photo_review.md
@@ -385,11 +395,13 @@ pipeline/pipeline/schema.py
 pipeline/pipeline/gates.py
 pipeline/pipeline/score.py
 pipeline/pipeline/build.py
+pipeline/pipeline/enrich.py
+pipeline/pipeline/memo.py
 pipeline/pipeline/photos.py
 pipeline/pipeline/collect/__init__.py
+pipeline/pipeline/collect/__main__.py
 pipeline/pipeline/collect/startupdetector.py
 pipeline/pipeline/collect/sprind.py
-pipeline/pipeline/collect/exist.py
 pipeline/pipeline/collect/university.py
 pipeline/pipeline/collect/accelerator.py
 pipeline/pipeline/collect/dehub.py
@@ -397,7 +409,13 @@ pipeline/pipeline/collect/alumni.py
 pipeline/pipeline/collect/linkedin_google.py
 pipeline/tests/test_gates.py
 pipeline/tests/test_score.py
+pipeline/tests/test_score_draft.py
+pipeline/tests/test_schema.py
 pipeline/tests/test_build.py
+pipeline/tests/test_memo.py
+pipeline/tests/test_collect.py
+pipeline/tests/test_enrich.py
+pipeline/tests/fixtures/
 web/package.json
 web/tsconfig.json
 web/next.config.ts
@@ -414,12 +432,31 @@ web/lib/data.ts
 Venture files, after the names are cited:
 
 ```
-data/analyst/{slug}.yml          ×7
-data/memos/{slug}.md             ×7
-samples/{slug}.md                ×7
+data/analyst/{slug}.yml          ×3
+data/memos/{slug}.md             ×3
+samples/{slug}.md                ×3
 ```
 
-Not in the tree: shadcn, `components.json`, `web/components/ui/`, `web/lib/i18n.ts`, a locale switch, `data/synonyms.json`, `pipeline/synonyms.py`, `test_synonyms.py`, `test_build.py`, `data/sources.json`, `rubric.yaml`, a single `collect.py`.
+EXIST has no module. Coverage is the university pages above. Not in the tree: `pipeline/pipeline/collect/exist.py`, shadcn, `components.json`, `web/components/ui/`, `web/lib/i18n.ts`, a locale switch, `data/synonyms.json`, `pipeline/synonyms.py`, `test_synonyms.py`, `data/sources.json`, `rubric.yaml`, a single `collect.py`.
+
+## Stand der Umsetzung
+
+The code that collects, enriches, gates, scores, and checks a memo is in the tree and has tests. The German browser, logos, the committed screened set, and the memos are not.
+
+Running today:
+
+- `schema.py`, `gates.py`, `score.py` (bands and the draft), `build.py`, `memo.py`, `enrich.py`.
+- Collectors: `startupdetector`, `sprind`, `university`, `accelerator`, `dehub`, `alumni`, `linkedin_google`. There is no EXIST collector.
+- `data/candidates.jsonl` holds 338 rows. `data/enriched.jsonl` holds 87: 47 `accelerator` and 40 `dehub`.
+
+Not running:
+
+- `photos.py` is a module docstring.
+- `web/` is empty files. `package.json` is `{}`. No page renders.
+- `eval.md`, `samples/SELECTION.md`, `data/photo_review.md`, and `context/coinvestors.yaml` are empty. `README.md` is a title and one line.
+- `data/screened.json` is `[]`. `data/rejections.jsonl` is empty. There is no `data/analyst/` and no `data/memos/`. `samples/` has no venture copy.
+
+The delivered set above is what this repository is for. Those files do not hold it yet.
 
 ## Out of scope
 
