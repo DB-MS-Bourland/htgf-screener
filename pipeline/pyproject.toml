@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "markdown", "weasyprint"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
