@@ -118,6 +118,43 @@ def test_unverified_city_without_bullet_is_a_problem(tmp_path: Path):
     assert "Offene Fragen missing unverifiziert" in problems
 
 
+def test_write_renders_a_valid_memo(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    from pipeline.memo import main, write
+
+    slug = "acme-gmbh"
+    data = tmp_path / "data"
+    data.mkdir()
+    row = {
+        "slug": slug,
+        "name": "Acme GmbH",
+        "legal_form": "GmbH",
+        "city_registered": "Leipzig",
+        "city_verified": False,
+        "city_source": "https://a.de/impressum",
+        "founded_on": "2025-11-02",
+        "founded_on_basis": "artifact",
+        "founded_source": "https://b.de/found",
+        "headcount": 3,
+        "headcount_evidence_url": "https://c.de/team",
+        "one_liner_en": "Software for a named workflow.",
+        "description_raw": "Acme baut Software für einen benannten Ablauf.",
+        "managing_directors": ["Ada"],
+        "evidence": [
+            {"url": "https://a.de", "quote": "Produkt"},
+            {"url": "https://a.de/impressum", "quote": "Leipzig"},
+            {"url": "https://b.de/found", "quote": "2025-11-02"},
+            {"url": "https://c.de/team", "quote": "Ada, Gründerin"},
+        ],
+    }
+    (data / "enriched.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    path = write(slug, tmp_path)
+    assert path == data / "memos" / f"{slug}.md"
+    assert validate_memo(path, _record(city_verified=False, evidence_count=4)) == []
+    assert main(["--write", slug, "--root", str(tmp_path)]) == 1
+    assert "memo exists" in capsys.readouterr().err
+    assert main(["--write", slug, "--root", str(tmp_path), "--force"]) == 0
+
+
 def test_sample_mismatch_and_allow_missing(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     slug = "acme-gmbh"
     data = tmp_path / "data"
